@@ -56,6 +56,14 @@ commands: dict[str, tuple[str, dict[str, str]]] = {
         "Close a virtual output",
         {"output_name": "newm-cmd close-virtual-output <name>"},
         ),
+    "color-block": (
+        "Color of the block the focused window belongs to",
+        {"color": "newm-cmd color-block '#ff8800'"},
+        ),
+    "name-block": (
+        "Name the block the focused window belongs to",
+        {"name": "newm-cmd name-block <name>"},
+        ),
     "launcher": (
         "Open new app",
         {"app": "newm-cmd launcher <app>"},

@@ -22,7 +22,7 @@ from .gestures.provider import GestureProvider, CGestureProvider, PyEvdevGesture
 from .workspace import Workspace
 from .state import LayoutState, WorkspaceState
 from .interpolation import LayoutDownstreamInterpolation
-from .animate import Animate, Animatable
+from .animate import Animate, Animatable, start as animation_start
 from .view import View
 from .config import configured_value, load_config, print_config
 
@@ -31,6 +31,7 @@ from .dbus import DBusEndpoint, DBusGestureProvider
 from .panel_launcher import PanelsLauncher, conf_launcher_action
 from .ipc import Ipc
 from .camera import CameraMove, get_camera_moves
+from .blocks import Blocks
 from .auth_backend import AuthBackend
 
 from .widget import TopBar, BottomBar, Background, DepthBackground, conf_background_depth, Corner, FocusBorders
@@ -167,8 +168,11 @@ class Animation:
         duration: float,
         then: Optional[Callable[..., None]],
         overlay_safe: bool = False,
+        always: bool = False,
     ) -> None:
         super().__init__()
+        # Even if the state itself does not change
+        self.always = always
         self.layout = layout
 
         """
@@ -236,16 +240,24 @@ class Animation:
         self._started = True
         if self._final_state is not None:
             # Enforce constraints on final state
+            try:
+                self.layout.blocks.validate(self._final_state)
+            except Exception:
+                logger.exception("Validating blocks")
             self._final_state.constrain_and_validate()
 
-            if self._final_state == self.layout.state and not interrupts:
+            if self._final_state == self.layout.state and not interrupts and not self.always:
                 logger.debug("Skipping moot animation")
                 self._final_state = None
             else:
                 self.layout.camera_moves = get_camera_moves(self.layout.workspaces, self.layout.state, self._final_state)
                 self.duration *= max([m.duration_factor for m in self.layout.camera_moves], default=1.)
-                self.layout._animate_to(self._final_state, self.duration)
-                self.layout.camera_moves = []
+                animation_start.from_display = self.always
+                try:
+                    self.layout._animate_to(self._final_state, self.duration)
+                finally:
+                    animation_start.from_display = False
+                    self.layout.camera_moves = []
 
         else:
             logger.debug("Animation decided not to take place anymore")
@@ -354,6 +366,9 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self.ipc = Ipc(self)
         self._last_window: Optional[int] = None
 
+        # Most recent last
+        self._focus_order: list[int] = []
+
         # Only set while animations are being created
         self.camera_moves: list[CameraMove] = []
 
@@ -372,6 +387,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self.bottom_bars: list[BottomBar] = []
         self.corners: list[list[Corner]] = []
         self.focus_borders: FocusBorders = FocusBorders(self)
+        self.blocks: Blocks = Blocks(self)
 
         self.thread = LayoutThread(self)
 
@@ -523,6 +539,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             ]
 
         self.focus_borders.update()
+        self.blocks.update()
 
         self.damage()
 
@@ -657,8 +674,9 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         duration: float,
         then: Optional[Callable[..., None]] = None,
         overlay_safe: bool = False,
+        always: bool = False,
     ) -> None:
-        self.thread.push(Animation(self, reducer, duration, then, overlay_safe))
+        self.thread.push(Animation(self, reducer, duration, then, overlay_safe, always))
 
     def update(self, new_state: LayoutState) -> None:
         self.state = new_state
@@ -672,6 +690,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             *self.top_bars,
             *self.bottom_bars,
             self.focus_borders,
+            self.blocks,
         ]
 
     def do_flush_animation(self) -> None:
@@ -1166,6 +1185,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             if not view_state.is_layer:
                 ws.focus_before_layer = view._handle
                 self._last_window = view._handle
+                self._focus_order = [h for h in self._focus_order if h != view._handle and h in self._views] + [view._handle]
 
             ws_a, ws_a_old = self._active_workspace
             self._active_workspace = ws_a, ws
@@ -1210,6 +1230,8 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             "clean": clean,
             "overview": self.toggle_overview,
             "fullscreen": self.toggle_fullscreen,
+            "color-block": lambda: self.color_block(str(arg)),
+            "name-block": lambda: self.name_block(str(arg) if arg else None),
             "terminate": self.terminate,
             "focus-view": lambda: self._command_on_view(arg, self.focus_view),
             "close-view": lambda: self._command_on_view(arg, lambda view: view.close()),
@@ -1497,7 +1519,45 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         except:
             logger.exception("Unexpected")
 
+    def go_to_next_block(self, delta: int = 1) -> None:
+        self._focus_unit(lambda units, this: units[(units.index(this) + delta) % len(units)] if this in units else units[0])
+
+    def _focus_unit(self, select: Callable[[Any, Any], Any]) -> None:
+        """
+        Focuses the window used last in the block (or the one without a block) selected
+        """
+        ws = self.get_active_workspace()
+        units = sorted(self.blocks.get_units(self.state.get_workspace_state(ws)), key=lambda u: (u.rect[1], u.rect[0]))
+        view = self.find_focused_view()
+        this = next((u for u in units if view is not None and view._handle in u.handles), None)
+        if len(units) == 0 or (unit := select(units, this)) is None:
+            return
+        order = self._focus_order
+        self.focus_view(self._views[max(unit.handles, key=lambda h: order.index(h) if h in order else -1)])
+
+    @staticmethod
+    def _find_unit(units: Any, this: Any, delta_i: int, delta_j: int) -> Any:
+        """
+        Next one in this direction, or None
+        """
+        def score(u: Any) -> float:
+            a, b = this.rect, u.rect
+            return _score(a[0], a[1], a[2] - a[0], a[3] - a[1], delta_i, delta_j, b[0], b[1], b[2] - b[0], b[3] - b[1])
+        best = min((u for u in units if u is not this), key=score, default=None)
+        return best if best is not None and score(best) < 1000. else None
+
+    def merge_focused_block(self, delta_i: int, delta_j: int) -> None:
+        """
+        Puts the focused block (or window) and the next one in this direction into one block
+        """
+        self._change_blocks(lambda ws_state, view: self.blocks.merge(
+            ws_state, view, lambda units, this: self._find_unit(units, this, delta_i, delta_j)))
+
     def move(self, delta_i: int, delta_j: int) -> None:
+        if self.blocks.is_far():
+            self._focus_unit(lambda units, this: self._find_unit(units, this, delta_i, delta_j) if this is not None else units[0])
+            return
+
         ws, i, j, w, h = self.find_focused_box()
         ws_state = self.state.get_workspace_state(ws)
 
@@ -1629,7 +1689,66 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
 
         self.animate_to(reducer, conf_anim_t())
 
+    def _change_blocks(self, change: Callable[[WorkspaceState, View], None]) -> None:
+        def reducer(state: LayoutState) -> tuple[Optional[LayoutState], Optional[LayoutState]]:
+            view = self.find_focused_view()
+            if view is None or not view.is_tiled(state):
+                return None, None
+            state = state.copy()
+            _, ws_state, ws_handle = state.find_view(view)
+            ws = [w for w in self.workspaces if w._handle == ws_handle][0]
+            overview = ws_state.is_in_overview()
+            if ws_state.is_fullscreen():
+                return None, None
+
+            change(ws_state, view)
+
+            if overview:
+                # Possibly there is more or less to see now
+                state = state.with_overview_set(False, only_workspace=ws)
+                state.get_workspace_state(ws).constrain()
+                state = state.with_overview_set(True, only_workspace=ws)
+            else:
+                # Empty rows and columns are gone only now, look at where it ends up
+                ws_state.constrain()
+                state = state.setting_workspace_state(ws, ws_state.focusing_view(view))
+            state.get_workspace_state(ws).validate_stack_indices(view)
+            return None, state
+
+        # Which window belongs to which block is not part of the state
+        self.animate_to(reducer, conf_anim_t(), always=True)
+
+    def group_focused_view(self) -> None:
+        """
+        Starts a new block with the focused window
+        """
+        self._change_blocks(self.blocks.group)
+
+    def dissolve_focused_block(self) -> None:
+        self._change_blocks(lambda ws_state, view: self.blocks.dissolve(view))
+
+    def name_block(self, name: Optional[str]) -> None:
+        view = self.find_focused_view()
+        if view is not None and view.block is not None:
+            view.block.name = name
+            self.blocks.update()
+            self.damage()
+
+    def color_block(self, color: str) -> None:
+        view = self.find_focused_view()
+        if view is not None and view.block is not None:
+            view.block.color = color
+            self.blocks.update()
+            self.damage()
+
     def move_focused_view(self, di: int, dj: int) -> None:
+        if self.blocks.is_far():
+            self._change_blocks(lambda ws_state, view: self.blocks.move_block(ws_state, view, di, dj))
+            return
+        if self.blocks.any():
+            self._change_blocks(lambda ws_state, view: self.blocks.move_window(ws_state, view, di, dj))
+            return
+
         def reducer(
             state: LayoutState,
         ) -> tuple[Optional[LayoutState], Optional[LayoutState]]:
@@ -1651,6 +1770,10 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self.animate_to(reducer, conf_anim_t())
 
     def resize_focused_view(self, di: int, dj: int) -> None:
+        if self.blocks.is_far():
+            self.merge_focused_block(di, dj)
+            return
+
         def reducer(
             state: LayoutState,
         ) -> tuple[Optional[LayoutState], Optional[LayoutState]]:

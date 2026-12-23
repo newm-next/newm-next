@@ -18,6 +18,15 @@ StateT = TypeVar('StateT')
 # See Interpolation.get
 FRONT_LAG = .12
 
+class _Start:
+    """
+    Usually an animation starts from the old layout state. Set (by LayoutThread) if something apart from it has changed, that is if
+    only what is displayed knows about how it was before
+    """
+    from_display = False
+
+start = _Start()
+
 class Animatable:
     @abstractmethod
     def flush_animation(self) -> None:
@@ -30,6 +39,7 @@ class Animate(Generic[StateT]):
     def __init__(self) -> None:
         self._animation: Optional[tuple[Interpolation[StateT], float, float, float, int]] = None
         self._animation_lock = Lock()
+        self._displayed: Optional[StateT] = None
 
     def _process(self, default_state: StateT) -> StateT:
         with self._animation_lock:
@@ -45,8 +55,10 @@ class Animate(Generic[StateT]):
                 self._animation = interpolation, s, d, ts, frame
 
                 self._anim_damage()
-                return self._interpolate(interpolation, min((ts - s) / d, 1.0))
+                self._displayed = self._interpolate(interpolation, min((ts - s) / d, 1.0))
+                return self._displayed
             else:
+                self._displayed = default_state
                 return default_state
 
     def flush_animation(self) -> None:
@@ -64,6 +76,8 @@ class Animate(Generic[StateT]):
                 # Interrupted, carry on from what is displayed right now
                 previous, s, d, last_ts, frame = self._animation
                 interp.start_from(self._interpolate(previous, min(max(0., last_ts - s) / d, 1.) if frame > 0 else 0.))
+            elif start.from_display and self._displayed is not None:
+                interp.start_from(self._displayed)
             self._animation = (interp, -1, dt, -1, 0)
         self._anim_damage()
 

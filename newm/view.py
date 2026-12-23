@@ -15,8 +15,10 @@ from .animate import Animate, Animatable
 from .overlay import MoveResizeFloatingOverlay
 from .config import configured_value
 from .widget import SSDs, BackgroundBlur, Shadow
+from .blocks import get_far, conf_window_scale as conf_block_window_scale
 
 if TYPE_CHECKING:
+    from .blocks import Block
     from .layout import Layout, Workspace
 else:
     Layout = TypeVar('Layout')
@@ -82,6 +84,9 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
 
         self._ssd: Optional[SSDs] = None
         self._shadow: Optional[Shadow] = None
+
+        # See Blocks
+        self.block: Optional[Block] = None
 
         # See _validate_animation
         self._animated_states: Optional[tuple[LayoutState, LayoutState]] = None
@@ -715,6 +720,18 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
         result.opacity = self._opacity * (1.0 if (result.lock_enabled and not state.final) else state.background_opacity)
         result.box = (result.box[0] + ws.pos_x, result.box[1] + ws.pos_y, result.box[2], result.box[3])
 
+        if self.block is not None and not ws_state.is_fullscreen():
+            # Around its center, everything in proportion
+            scale = 1. - (1. - conf_block_window_scale()) * get_far(ws_state)
+            x, y, w, h = result.logical_box
+            cx, cy = x + w/2., y + h/2.
+            result.logical_box = (cx - w/2.*scale, cy - h/2.*scale, w*scale, h*scale)
+            x, y, w, h = result.box
+            result.box = (cx + (x - cx)*scale, cy + (y - cy)*scale, w*scale, h*scale)
+            x, y, w, h = result.mask
+            result.mask = (x*scale, y*scale, w*scale, h*scale)
+            result.corner_radius *= scale
+
         if self_state.swallowed is not None:
             x, y, w, h = result.box
             result.mask = (0, 0, 0, 0)
@@ -754,7 +771,14 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
 
         i: float = 0.
         j: float = 0.
-        i, j = self.wm.place_initial(ws, reference_ws_state, w, h)
+        self.wm.blocks.on_show(self)
+        i, j = self.wm.blocks.place(self, reference_ws_state, w, h) or self.wm.place_initial(ws, reference_ws_state, w, h)
+
+        # The others have to make room
+        reference_ws_state = reference_ws_state.with_view_state(self, is_tiled=True, i=i, j=j, w=w, h=h, stack_idx=self._handle)
+        self.wm.blocks.make_room(reference_ws_state, self)
+        placed = reference_ws_state.get_view_state(self)
+        i, j = placed.i, placed.j
 
         second_state = (i, j, w, h)
 
