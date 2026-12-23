@@ -46,6 +46,9 @@ These behaviours can (partly) be configured (see below for setup). By default (c
 Windows have shadows, smooth rounded corners and a border which might be a gradient, and they move like something with a weight - or like jelly.
 See [Look and feel](./doc/look_and_feel.md#windows-and-animations) to make it yours, or to turn it off.
 
+Several windows belong together? Make them a [block](./doc/blocks.md), and move it around the wall as a whole. It is the same keys as for windows, just
+from further away.
+
 ## Roadmap
 
 the current master branch is/was jbuchermn's 0.3 release, as a wip.
@@ -225,6 +228,7 @@ Therefore, we're stuck with the less secure (and a lot easier) way of using the 
 - [Environment setup](./doc/env_wayland.md)
 - [Systemd integration](./doc/systemd.md)
 - [Look and feel](./doc/look_and_feel.md)
+- [Blocks: Arrange windows in groups](./doc/blocks.md)
 - [Desktop shell and how to customize it](./shell/README.md)
 
 ### Using newm-cmd

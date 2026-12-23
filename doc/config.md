@@ -72,10 +72,27 @@ Some basic appearence and animation related configuration:
 | `background.path`               |               | String: Path to background image (replaces obsolete `wallpaper`)                                                                                                                   |
 | `background.time_scale`         | `0.15`        | Number: Time scale of background movement                                                                                                                                          |
 | `background.anim`               | `True`        | Bool: Prevent (`False`) background movement                                                                                                                                        |
+| `background.depth`              | `0`           | Number: About `1` to have the wallpaper far away behind the wall, moving along just a little (`0` to disable). `background.anim` does not matter then |
 | `blend_time`                    | `1.0`         | Number: Time in seconds to blend in and out (at startup and shutdown)                                                                                                              |
 | `anim_time`                     | `.3`          | Number: Timescale of all animations in seconds                                                                                                                                     |
 | `anim_curve`                    | `'snappy'`    | Progress of animations: `'snappy'` (picks up speed, then settles after going a tiny bit too far), `'jelly'` (softer, use it with an `anim_time` of about `.5` and `anim_squash`), `'ease-out'`, `'ease-in-out'`, `'linear'`, `'spring'` (goes further and comes back), four numbers as in the `cubic-bezier` of CSS (e.g. `(.2, .9, .3, 1.)`), or a function from 0..1 to 0..1 |
 | `anim_squash`                   | `0`           | Number: Squash moving windows by at most this part of their size, e.g. `.06` |
+| `camera.enabled`                | `True`        | Bool: Pull back the camera when moving further than one screen |
+| `camera.strength`               | `.35`         | Number: How far to pull back, for each additional screen on the way |
+| `camera.min_scale`              | `.45`         | Number: Windows do not get any smaller than this meanwhile |
+| `camera.slowdown`               | `.25`         | Number: How much more time to take for longer ways |
+| `blocks.far`                    | `3`           | Number: Showing at least this many tiles per row, blocks are focused and moved instead of windows, see [Blocks](./blocks.md) |
+| `blocks.colors` | 6 colors | List: Colors of new blocks, one after the other. `newm-cmd color-block '#ff8800'` changes a single one |
+| `blocks.width` | `3` | Number: Width of the frame (pixels), `0` for none |
+| `blocks.radius` | `16` | Number: Radius of its corners |
+| `blocks.fill` | `.75` | Number: Opacity of the area behind the windows in the overview, `0` for none |
+| `blocks.tint` | `.45` | Number: How colorful this area is, `0` is black, `1` the color of the frame |
+| `blocks.window_scale` | `.82` | Number: Size of the windows within a block seen from afar, leaves some space around them |
+| `blocks.gap` | `8` | Number: Space between blocks (pixels) |
+| `blocks.inactive` | `.7` | Number: Opacity of blocks other than the focused one |
+| `blocks.nearby` | `0` | Number: Opacity of the frames from nearby, by default they are only visible from afar |
+| `blocks.label` | `'center'` | String: Position of the name, `'left'`, `'center'` or `'right'` |
+| `blocks.font`, `blocks.font_size` | `'Inter'`, `17` | Font of the name |
 | `corner_radius`                 | `18`          | Number: Radius of blacked out corners of display (0 to disable)                                                                                                                    |
 | `view.corner_radius`            | `12`          | Number: Corner radius of views (0 to disable)                                                                                                                                      |
 | `view.shadow.enabled`           | `True`        | Bool: Shadows below windows (for a single window: `rules` returning `{ 'shadow': False }`) |
@@ -104,6 +121,8 @@ Also a border highlight can be displayed around focused windows:
 |`focus.gradient.primary`         |`''`           | Primary color of the gradient for the focus highlight    |
 |`focus.gradient.secondary`       |`''`           | Secondary color of the gradient for the focus hightlight | 
 |`focus.gradient.angle`           |`0`            | Angle (in deg) that will be applied to the gradient      |
+|`focus.gradient.turn`            |`180`          | The gradient turns by this angle (in deg) when the focus changes, `0` to disable |
+|`focus.gradient.turn_time`       |`0.8`          | Seconds it takes to do so |
 |`focus.distance`                 |`4`            | Width of the border                                      |
 |`focus.width`                    |`2`            | Distance to view                                         |
 |`focus.animate_on_change`        |`False`        | Show an animation when focus changes                     |

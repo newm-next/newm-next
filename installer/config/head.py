@@ -24,7 +24,7 @@ pywm = {
 # Outputs are placed automatically unless configured, e.g.
 # outputs = [{'name': "eDP-1", 'scale': 1.5, 'pos_x': 0, 'pos_y': 0}]
 
-background = {'path': "@WALLPAPER@", 'anim': False}
+background = {'path': "@WALLPAPER@", 'depth': 1.}
 anim_time = .4
 anim_curve = 'snappy'  # or 'jelly', 'spring', 'ease-out', 'ease-in-out', 'linear'
 
@@ -64,6 +64,9 @@ def common_key_bindings(layout):
         ("L-k", lambda: layout.move(0, -1)), ("L-Up", lambda: layout.move(0, -1)),
         ("L-l", lambda: layout.move(1, 0)), ("L-Right", lambda: layout.move(1, 0)),
         ("L-Tab", lambda: layout.move_next_view(1)),
+        ("L-g", lambda: layout.group_focused_view()),  # A block of its own
+        ("L-G", lambda: layout.dissolve_focused_block()),
+        ("L-z", lambda: layout.go_to_next_block()),
 
         ("L-H", lambda: layout.move_focused_view(-1, 0)), ("L-S-Left", lambda: layout.move_focused_view(-1, 0)),
         ("L-J", lambda: layout.move_focused_view(0, 1)), ("L-S-Down", lambda: layout.move_focused_view(0, 1)),

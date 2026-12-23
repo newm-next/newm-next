@@ -93,6 +93,19 @@ disable). Some applications wait before they redraw, for kitty add `resize_debou
 
 As plain as possible, also saves some work for the GPU: `anim_curve = 'linear'` and `view = {'shadow': {'enabled': False}}`.
 
+## The wall
+
+Moving to a window which is more than one screen away, the camera pulls back, flies over what is in between and dives in again
+(`camera = {'enabled': False}` to disable). It looks best with a wallpaper far away behind the wall:
+
+```python
+background = {'path': "/path/to/wallpaper.jpg", 'depth': 1.}
+```
+
+### Blocks
+
+Handle several windows as one, and arrange them on the wall: [Blocks](./blocks.md) explains how, and how to change their look.
+
 ## Configure Bar
 
 ### newm shell
