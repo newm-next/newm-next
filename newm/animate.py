@@ -55,7 +55,7 @@ class Animate(Generic[StateT]):
 
     @staticmethod
     def _interpolate(interpolation: Interpolation[StateT], perc: float) -> StateT:
-        easing = get_easing()
+        easing = get_easing() if interpolation.camera is None else interpolation.camera.ease
         return interpolation.get(easing(perc), easing(max(0., perc - FRONT_LAG) / (1. - FRONT_LAG)))
 
     def _animate(self, interp: Interpolation[StateT], dt: float) -> None:

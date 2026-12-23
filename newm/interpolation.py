@@ -1,11 +1,12 @@
 from __future__ import annotations
-from typing import TypeVar, Generic, TYPE_CHECKING
+from typing import Optional, TypeVar, Generic, TYPE_CHECKING
 import logging
 import math
 
 from pywm import PyWMViewDownstreamState, PyWMWidgetDownstreamState, PyWMDownstreamState, PyWMWidget
 
 from .config import configured_value
+from .camera import CameraMove, find_camera_move
 
 if TYPE_CHECKING:
     from .layout import Layout
@@ -44,6 +45,8 @@ def _squash(start: tuple[float, float], end: tuple[float, float], at: float, fro
 
 StateT = TypeVar('StateT')
 class Interpolation(Generic[StateT]):
+    camera: Optional[CameraMove] = None
+
     def get(self, at: float, front_at: float) -> StateT:
         """
         at is the progress, front_at the one of whatever is in front in the direction of the movement
@@ -92,6 +95,8 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
         self.opacity = (state0.opacity, state1.opacity)
         self.lock_enabled = state0.lock_enabled
         self._interrupted = False
+        if state1.workspace is not None and not state1.floating:
+            self.camera = find_camera_move(layout.camera_moves, state1.workspace[0], state1.workspace[1])
         self.workspace = None
         if state0.workspace is not None and state1.workspace is not None:
             x, y, w, h = state0.workspace
@@ -149,6 +154,7 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
         self._interrupted = True
 
     def keep_start(self, previous: Interpolation[PyWMViewDownstreamState]) -> None:
+        self.camera = previous.camera
         if not isinstance(previous, ViewDownstreamInterpolation) or not previous._interrupted:
             return
         self._interrupted = True
@@ -194,11 +200,17 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
                     box = _replace(box, d, after[0] - mask[d] * scale, box[d + 2] * scale)
                     mask = _replace(mask, d, mask[d] * scale, mask[d + 2] * scale)
 
+        scale = 1.
+        if self.camera is not None:
+            scale = self.camera.scale_at(at)
+            box = self.camera.apply(box, scale)
+            mask = mask[0] * scale, mask[1] * scale, mask[2] * scale, mask[3] * scale
+
         res = PyWMViewDownstreamState(
             z_index=self.z_index[1] if at > 0.5 else self.z_index[0],
             box=box,
             mask=mask,
-            corner_radius=(self.corner_radius[0] + at * (self.corner_radius[1] - self.corner_radius[0])),
+            corner_radius=(self.corner_radius[0] + at * (self.corner_radius[1] - self.corner_radius[0])) * scale,
             accepts_input=self.accepts_input
         )
 
@@ -211,8 +223,12 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
         return res
 
 class WidgetDownstreamInterpolation(Interpolation[PyWMWidgetDownstreamState]):
-    def __init__(self, layout: Layout, widget: PyWMWidget, state0: PyWMWidgetDownstreamState, state1: PyWMWidgetDownstreamState, follows_window: bool=False) -> None:
-        self._limit = conf_squash() if follows_window else 0.
+    def __init__(self, layout: Layout, widget: PyWMWidget, state0: PyWMWidgetDownstreamState, state1: PyWMWidgetDownstreamState, margins: Optional[tuple[float, float, float, float]]=None, squash: bool=True) -> None:
+        """
+        margins (left, top, right, bottom): Set for whatever follows a tiled window, how much larger than it this is
+        """
+        self._margins = margins
+        self._limit = conf_squash() if margins is not None and squash else 0.
         self.z_index = (state0.z_index, state1.z_index)
         self.box = (state0.box, state1.box)
         self.workspace = (state0.workspace, state1.workspace)
@@ -220,6 +236,14 @@ class WidgetDownstreamInterpolation(Interpolation[PyWMWidgetDownstreamState]):
         self.lock_enabled = state0.lock_enabled
         self.corner_radius = (state0.corner_radius, state1.corner_radius)
 
+        # Opacity at the furthest point of a camera movement
+        self.show_in_camera: float = 0.
+
+        if margins is not None:
+            if state1.workspace is not None:
+                self.camera = find_camera_move(layout.camera_moves, state1.workspace[0], state1.workspace[1])
+            elif widget.output is not None:
+                self.camera = find_camera_move(layout.camera_moves, widget.output.pos[0], widget.output.pos[1])
 
         self.anim = True
         if widget.output is not None:
@@ -258,12 +282,21 @@ class WidgetDownstreamInterpolation(Interpolation[PyWMWidgetDownstreamState]):
             for d in (0, 1):
                 box = _replace(box, d, *_squash((self.box[0][d], self.box[0][d + 2]), (self.box[1][d], self.box[1][d + 2]), pos, front_at, self._limit))
 
+        scale = 1.
+        if self.camera is not None and self._margins is not None:
+            scale = self.camera.scale_at(at)
+            l, t, r, b = self._margins
+            x, y, w, h = self.camera.apply((box[0] + l, box[1] + t, box[2] - l - r, box[3] - t - b), scale)
+            box = x - l, y - t, w + l + r, h + t + b
+
         res = PyWMWidgetDownstreamState(
             z_index=self.z_index[1] if at > 0.5 else self.z_index[0],
             box=box,
         )
         res.workspace = workspace
         res.opacity = self.opacity[0] + at * (self.opacity[1] - self.opacity[0])
+        if self.camera is not None:
+            res.opacity = max(res.opacity, self.show_in_camera * min(1., 4. * (1. - scale)))
         res.lock_enabled = self.lock_enabled
-        res.corner_radius = self.corner_radius[0] + at * (self.corner_radius[1] - self.corner_radius[0])
+        res.corner_radius = (self.corner_radius[0] + at * (self.corner_radius[1] - self.corner_radius[0])) * scale
         return res

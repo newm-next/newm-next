@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from ..layout import Layout
 
 import logging
+import time
 
 from pywm import PyWMWidget, PyWMWidgetDownstreamState, PyWMOutput, DamageTracked
 
@@ -14,6 +15,7 @@ from ..animate import Animate, Animatable
 from ..interpolation import WidgetDownstreamInterpolation
 from ..config import configured_value
 from ..util import get_border_color
+from ..easing import ease_out
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,9 @@ conf_color = configured_value('focus.color', '#19CEEB55')
 conf_gradient_primary = configured_value('focus.gradient.primary', '')
 conf_gradient_secondary = configured_value('focus.gradient.secondary', '')
 conf_gradient_angle = configured_value('focus.gradient.angle', 0)
+# The gradient turns by this angle whenever another window is focused, and comes to rest again after turn_time seconds
+conf_gradient_turn = configured_value('focus.gradient.turn', 180)
+conf_gradient_turn_time = configured_value('focus.gradient.turn_time', .8)
 
 class FocusBorder(Animate[PyWMWidgetDownstreamState], PyWMWidget):
     def __init__(self, wm: Layout, output: PyWMOutput, parent: FocusBorders, *args: Any, **kwargs: Any):
@@ -36,15 +41,18 @@ class FocusBorder(Animate[PyWMWidgetDownstreamState], PyWMWidget):
         Animate.__init__(self)
 
         self._corner_radius = -1.
+        self._angle: float = 0.
         self.set_corner_radius(conf_view_corner_radius() + conf_focus_d())
 
     def set_corner_radius(self, radius: float) -> None:
-        if abs(radius - self._corner_radius) < 0.01:
+        angle = self._parent.get_angle()
+        if abs(radius - self._corner_radius) < 0.01 and angle == self._angle:
             return
         self._corner_radius = radius
+        self._angle = angle
         self.set_primitive("rounded_corners_border", [], [
             # Color
-            *get_border_color(conf_color(), (conf_gradient_primary(), conf_gradient_secondary(), conf_gradient_angle())),
+            *get_border_color(conf_color(), (conf_gradient_primary(), conf_gradient_secondary(), self._angle if self._parent.has_gradient() else 0)),
             # Corner radius
             self._corner_radius * self._output.scale,
             # Width
@@ -77,9 +85,13 @@ class FocusBorder(Animate[PyWMWidgetDownstreamState], PyWMWidget):
 
         view = self._parent.current_view
         tiled = view is not None and view.is_tiled(self.wm.state)
-        self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt, follows_window=tiled), dt)
+        d = float(conf_focus_d())
+        self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt, margins=(d, d, d, d) if tiled else None), dt)
 
     def process(self) -> PyWMWidgetDownstreamState:
+        if self._parent.is_turning():
+            self.set_corner_radius(self._corner_radius)
+            self.damage(False)
         return self._process(self.reducer(self._parent.current_box, 1.))
 
     def _anim_damage(self) -> None:
@@ -93,8 +105,31 @@ class FocusBorders(Animatable, DamageTracked):
 
         self._skip_next_animate: bool = False
 
+        # See conf_gradient_turn
+        self._turned: float = 0.
+        self._turn_started: Optional[float] = None
+
         self.current_view: Optional[View] = None
         self.current_box: tuple[float, float, float, float, float, Optional[tuple[float, float, float, float]]] = -999, 0, 0, 0, 0, None
+
+    @staticmethod
+    def has_gradient() -> bool:
+        return conf_gradient_primary() != '' or conf_gradient_secondary() != ''
+
+    def is_turning(self) -> bool:
+        if self._turn_started is None:
+            return False
+        if time.time() - self._turn_started > conf_gradient_turn_time() + .1:
+            # The last frame is at the final angle
+            self._turned = (self._turned + conf_gradient_turn()) % 360.
+            self._turn_started = None
+        return self._turn_started is not None
+
+    def get_angle(self) -> float:
+        angle = float(conf_gradient_angle()) + self._turned
+        if self._turn_started is not None:
+            angle += conf_gradient_turn() * ease_out(min(1., max(0., (time.time() - self._turn_started) / conf_gradient_turn_time())))
+        return angle
 
     def update(self) -> None:
         for b in self.borders:
@@ -121,6 +156,10 @@ class FocusBorders(Animatable, DamageTracked):
     def update_focus(self, view: View, present_states: Optional[tuple[Optional[LayoutState], Optional[LayoutState]]]=None) -> None:
         if id(view) == id(self.current_view):
             return
+
+        if self.has_gradient() and conf_gradient_turn() != 0 and conf_gradient_turn_time() > 0:
+            self._turned = self.get_angle() - conf_gradient_angle()
+            self._turn_started = time.time()
 
         animate = conf_animate_on_change()
         if present_states is not None:

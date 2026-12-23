@@ -30,9 +30,10 @@ from .key_processor import KeyProcessor
 from .dbus import DBusEndpoint, DBusGestureProvider
 from .panel_launcher import PanelsLauncher, conf_launcher_action
 from .ipc import Ipc
+from .camera import CameraMove, get_camera_moves
 from .auth_backend import AuthBackend
 
-from .widget import TopBar, BottomBar, Background, Corner, FocusBorders
+from .widget import TopBar, BottomBar, Background, DepthBackground, conf_background_depth, Corner, FocusBorders
 from .overlay import (
     Overlay,
     MoveResizeOverlay,
@@ -241,7 +242,10 @@ class Animation:
                 logger.debug("Skipping moot animation")
                 self._final_state = None
             else:
+                self.layout.camera_moves = get_camera_moves(self.layout.workspaces, self.layout.state, self._final_state)
+                self.duration *= max([m.duration_factor for m in self.layout.camera_moves], default=1.)
                 self.layout._animate_to(self._final_state, self.duration)
+                self.layout.camera_moves = []
 
         else:
             logger.debug("Animation decided not to take place anymore")
@@ -350,6 +354,9 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self.ipc = Ipc(self)
         self._last_window: Optional[int] = None
 
+        # Only set while animations are being created
+        self.camera_moves: list[CameraMove] = []
+
         self.gesture_providers: list[GestureProvider] = []
 
         self.workspaces: list[Workspace] = [
@@ -360,7 +367,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
 
         self.overlay: Optional[Overlay] = None
 
-        self.backgrounds: list[Background] = []
+        self.backgrounds: list[Union[Background, DepthBackground]] = []
         self.top_bars: list[TopBar] = []
         self.bottom_bars: list[BottomBar] = []
         self.corners: list[list[Corner]] = []
@@ -501,7 +508,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             self.top_bars = []
 
         self.backgrounds = [
-            self.create_widget(Background, o, get_workspace_for_output(o))
+            self.create_widget(DepthBackground if conf_background_depth() > 0. else Background, o, get_workspace_for_output(o))
             for o in self.layout
         ]
 

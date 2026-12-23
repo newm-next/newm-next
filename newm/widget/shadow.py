@@ -25,6 +25,7 @@ class Shadow(PyWMWidget, Animate[PyWMWidgetDownstreamState], Animatable):
 
         self._size = float(conf_size())
         self._offset = conf_offset()
+        self._margins = (self._size - self._offset[0], self._size - self._offset[1], self._size + self._offset[0], self._size + self._offset[1])
         self.set_primitive("shadow", [], [*get_color(conf_color()), self._size, *self._offset])
 
         self.view = view
@@ -49,7 +50,7 @@ class Shadow(PyWMWidget, Animate[PyWMWidgetDownstreamState], Animatable):
             cur = self.reducer(view_old_down_state)
             nxt = self.reducer(view_new_down_state)
 
-            self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt, follows_window=not view_new_down_state.floating), dt)
+            self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt, margins=self._margins if not view_new_down_state.floating else None), dt)
 
     def process(self) -> PyWMWidgetDownstreamState:
         if self.view_state is None:

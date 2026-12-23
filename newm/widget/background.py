@@ -7,7 +7,8 @@ import logging
 
 from pywm import PyWMBackgroundWidget, PyWMWidgetDownstreamState, PyWMOutput
 
-from ..animate import Animatable
+from ..animate import Animate, Animatable
+from ..interpolation import WidgetDownstreamInterpolation
 from ..config import configured_value
 
 if TYPE_CHECKING:
@@ -20,6 +21,12 @@ conf_outputs = configured_value('outputs', cast(list[dict[str, Any]], []))
 conf_time_scale = configured_value('background.time_scale', 0.15)
 conf_path_default = configured_value('background.path', cast(Optional[str], None))
 conf_anim_default = configured_value('background.anim', True)
+
+"""
+0 to disable, about 1: The wallpaper is something far away behind the wall. It moves along with the windows, just a lot less. Replaces the
+movement across the whole image otherwise used, background.anim does not matter in this case.
+"""
+conf_depth = configured_value('background.depth', 0.)
 
 class BackgroundState:
     def __init__(self, layout_state: LayoutState, ws_state: WorkspaceState, wallpaper_size: tuple[int, int], output_size: tuple[float, float], output_scale: float) -> None:
@@ -178,6 +185,72 @@ class BackgroundState:
 
     def __str__(self) -> str:
         return "<BackgroundState box=%s opacity=%f>" % (str(self.box), self.opacity)
+
+
+def _get_path(output: PyWMOutput) -> Any:
+    path = None
+    for o in conf_outputs():
+        if o['name'] == output.name and 'background' in o and 'path' in o['background']:
+            path = o['background']['path']
+    return path if path is not None else conf_path_default()
+
+
+class _FarAway:
+    """
+    Takes the place of the camera for the background, which is less affected by it
+    """
+    def __init__(self, camera: Any, depth: float) -> None:
+        self._camera = camera
+        self._depth = depth
+        self.ease = camera.ease
+
+    def scale_at(self, at: float) -> float:
+        return 1. - .035 * self._depth * min(1., 2. * (1. - self._camera.scale_at(at)))
+
+    def apply(self, box: tuple[float, float, float, float], scale: float) -> tuple[float, float, float, float]:
+        return self._camera.apply(box, scale)  # type: ignore
+
+
+class DepthBackground(PyWMBackgroundWidget, Animate[PyWMWidgetDownstreamState], Animatable):
+    def __init__(self, wm: Layout, output: PyWMOutput, workspace: Workspace, *args: Any, **kwargs: Any):
+        PyWMBackgroundWidget.__init__(self, wm, output, _get_path(output), *args, **kwargs)
+        Animate.__init__(self)
+        self._output = output
+        self._workspace = workspace
+        self._depth = min(3., max(0., float(conf_depth())))
+
+    def reducer(self, state: LayoutState) -> PyWMWidgetDownstreamState:
+        ws_state = state.get_workspace_state(self._workspace)
+        x, y = self._output.pos
+        w, h = float(self._output.width), float(self._output.height)
+
+        # Smallest size covering the output, and some more to be able to move
+        cover = max(w / self.width, h / self.height)
+        bw, bh = self.width * cover, self.height * cover
+        zoom = 1. + .2 * self._depth
+        # Further away if zoomed out
+        zoom *= 1. - .035 * self._depth * (1. - 1. / max(1., ws_state.size))
+
+        # The wall is endless, the wallpaper is not
+        def pan(position: float) -> float:
+            return .05 * self._depth * math.tanh(position / 3.)
+        px = pan(ws_state.i + ws_state.size / 2. - .5) * w
+        py = pan(ws_state.j + ws_state.size / 2. - .5) * h
+
+        bw, bh = bw * zoom, bh * zoom
+        return PyWMWidgetDownstreamState(-10000, (x + (w - bw) / 2. - px, y + (h - bh) / 2. - py, bw, bh), opacity=state.background_opacity)
+
+    def animate(self, old_state: LayoutState, new_state: LayoutState, dt: float) -> None:
+        interpolation = WidgetDownstreamInterpolation(self.wm, self, self.reducer(old_state), self.reducer(new_state), margins=(0., 0., 0., 0.), squash=False)
+        if interpolation.camera is not None:
+            interpolation.camera = cast(Any, _FarAway(interpolation.camera, self._depth))
+        self._animate(interpolation, dt)
+
+    def process(self) -> PyWMWidgetDownstreamState:
+        return self._process(self.reducer(self.wm.state))
+
+    def _anim_damage(self) -> None:
+        self.damage(False)
 
 
 class Background(PyWMBackgroundWidget, Animatable):

@@ -36,6 +36,10 @@ def _cubic_bezier(x1: float, y1: float, x2: float, y2: float) -> TEasing:
     return ease
 
 
+def ease_out(x: float) -> float:
+    return 1 - (1 - x)**3
+
+
 def _damped_spring(damping: float, frequency: float) -> TEasing:
     """
     Starts at rest: Picks up speed instead of jumping off, and settles after overshooting - the less damping (0..1), the more
@@ -58,7 +62,7 @@ _easings: dict[str, TEasing] = {
     'snappy': _damped_spring(.75, 11.),
     'jelly': _damped_spring(.68, 9.),
     'linear': lambda x: x,
-    'ease-out': lambda x: 1 - (1 - x)**3,
+    'ease-out': ease_out,
     'ease-in-out': lambda x: x*x*(3 - 2*x),
     'spring': _spring,
 }
