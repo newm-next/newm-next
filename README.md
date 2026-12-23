@@ -53,7 +53,7 @@ Goals include:
 
 - [ ] get the touchscreen patches to work with this version
 - [x] hike to latest wlroots
-- [ ] MAYBE: fix up/update build system
+- [x] MAYBE: fix up/update build system
 - [x] investigate various bugs that have been filed
 - [x] get newm to build without having ugly wlroots errors sometimes.
 
@@ -61,7 +61,25 @@ Goals include:
 
 ## Installing
 
-### Arch Linux
+### Arch Linux and derivatives
+
+```sh
+git clone https://github.com/newm-next/newm-next.git
+cd newm-next
+./install.sh
+```
+
+This asks for a terminal, the keyboard layout (QWERTY or AZERTY, or any other) and whether to install the [desktop shell](shell/README.md),
+and does the rest: system packages, newm and its Python dependencies in a directory of their own (`~/.local/share/newm`), a configuration
+to start with, and an entry on the login screen. An existing configuration is only replaced if you say so, with a backup.
+
+- `newm-update` updates newm, also needed when the system moves to a new version of Python
+- `./install.sh uninstall` removes it again
+- `./install.sh --help` lists the options to install without questions
+
+To support another distribution, add its package names to [installer/distros](installer/distros/arch.sh).
+
+### Arch Linux, from the AUR
 
 [Install on Arch linux](doc/install_Arch_Linux.md)
 
@@ -96,7 +114,7 @@ PAM authentication appears to be broken in this setup.
 pip3 install --user git+https://github.com/newm-next/pywm-next
 ```
 
-should suffice.Additionally, unless configured otherwise, newm-next uses alacritty as its default terminal.
+should suffice (if meson fails with `No module named 'mesonbuild'`, e.g. on Arch, add `--no-build-isolation`). Additionally, unless configured otherwise, newm-next uses alacritty as its default terminal.
 
 To install newm:
 
@@ -127,7 +145,7 @@ Configuring is handled via Python and read from either `$HOME/.config/newm/confi
 
 The `default_config.py` file can be found in the [repo](newm/default_config.py) or on your computer at `/usr/lib/pythonX.XX/site-packages/newm/default_config.py`
 
-Copy it to `$HOME/.config/newm/config.py` and adjust, e.g. for a German HiDPI MacBook with a wallpaper placed in the home folder,
+With the installer there already is one to start with. Otherwise copy it to `$HOME/.config/newm/config.py` and adjust, e.g. for a German HiDPI MacBook with a wallpaper placed in the home folder,
 
 ```py
 import os
@@ -142,8 +160,9 @@ def on_startup():
 def on_reconfigure():
     os.system("notify-send newm \"Reloaded configuration\" &")
 
-bar = {
-    'enabled': False,
+panels = {
+    'top_bar': {'native': {'enabled': False}},
+    'bottom_bar': {'native': {'enabled': False}},
 }
 
 background = {
@@ -203,19 +222,21 @@ Therefore, we're stuck with the less secure (and a lot easier) way of using the 
 - [Environment setup](./doc/env_wayland.md)
 - [Systemd integration](./doc/systemd.md)
 - [Look and feel](./doc/look_and_feel.md)
+- [Desktop shell and how to customize it](./shell/README.md)
 
 ### Using newm-cmd
 
 `newm-cmd` provides a way to interact with a running newm instance from command line:
 
 - `newm-cmd inhibit-idle` prevents newm from going into idle states (dimming the screen)
-- `newm-cmd config` reloads the configuration
+- `newm-cmd update-config` reloads the configuration
+- `newm-cmd config` prints the configuration
 - `newm-cmd lock` locks the screen
 - `newm-cmd open-virtual-output <name>` opens a new virtual output (see [newm-sidecar](https://github.com/jbuchermn/newm-sidecar))
 - `newm-cmd close-virtual-output <name>` close a virtual output
 - `newm-cmd clean` removes orphaned states, which can happen, but shouldn't (if you encounter the need for this, please file a bug)
 - `newm-cmd debug` prints out some debug info on the current state of views
-- `newm-cmd unlock` unlocks the compositor (if explicitly enabled in config) - this is useful in case you have trouble setting up the lock screen.
+- `newm-cmd unlock` unlocks the compositor (unless `enable_unlock_command` is `False`, as in the configuration written by the installer) - this is useful in case you have trouble setting up the lock screen.
 
 ### Logging straight into newm (greetd) 
 

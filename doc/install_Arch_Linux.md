@@ -1,8 +1,10 @@
 # Installation on Arch Linux
 
+The simplest way is the installer, see the [README](../README.md#installing).
+
 ## With the aur
 
-The easiest and safest way to install newm-next on Arch is by using its AUR package.
+There is also an AUR package.
 
 example:
 ```sh

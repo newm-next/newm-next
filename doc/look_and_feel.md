@@ -47,7 +47,11 @@ def on_reconfigure():
         os.system(config)
 ```
 
-## Configuere Bar
+## Configure Bar
+
+### newm shell
+
+Bar, launcher, notifications and lock screen in one, optionally set up by the installer. See its [README](../shell/README.md) for the settings and how to change it.
 
 ### Native bar
 
@@ -83,25 +87,29 @@ def get_nw():
     return f"  {ifdevice}: {ssid_string[:-1]} / {ip}"
 
 
-bar = {
+style = {
+    'enabled': True,
     'font': 'JetBrainsMono Nerd Font',
     'font_size': 15,
     'height': 20,
-    'top_texts': lambda: [
+}
+
+panels = {
+    'top_bar': {'native': {**style, 'texts': lambda: [
         pwd.getpwuid(os.getuid())[0],
         f" {psutil.cpu_percent(interval=1)}",
         f" {psutil.virtual_memory().percent}%",
         f"/ {psutil.disk_usage('/').percent}%\
             /home {psutil.disk_usage('/home').percent}%"
-    ],
-    'bottom_texts': lambda: [
+    ]}},
+    'bottom_bar': {'native': {**style, 'texts': lambda: [
         f'{psutil.sensors_battery().percent} \
             {"↑" if psutil.sensors_battery().power_plugged else "↓"}',
         f' {check_output(brightness, shell=True).decode("utf-8")[:-2]}',
         f'墳 {check_output(volume, shell=True).decode("utf-8")[:-1]}',
         get_nw(),
         f' {time.strftime("%c")}'
-    ]
+    ]}}
 }
 ```
 
@@ -113,11 +121,9 @@ Maybe the native bar doesn't meet your needs or you need more interactivity or j
 Whatever the reason you don't want the native bar, newm can disable it and replace it with the one of your choice. In this case I will use waybar but you could use any bar, in any case you can copy the following and adapt it to your needs:
 
 ```python
-# More config
-def on_startup():
-    # More services
-    os.system("waybar &")
-
-bar = {'enabled': False}
+# Started, and restarted if necessary, by newm. The native bars are off unless enabled
+panels = {
+    'bar': {'cmd': "waybar"},
+}
 ```
 (end)
