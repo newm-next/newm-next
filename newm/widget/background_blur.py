@@ -39,7 +39,7 @@ class BackgroundBlur(PyWMBlurWidget, Animate[PyWMWidgetDownstreamState], Animata
             cur = self.reducer(view_old_down_state)
             nxt = self.reducer(view_new_down_state)
 
-            self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt), dt)
+            self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt, follows_window=not view_new_down_state.floating), dt)
 
     def process(self) -> PyWMWidgetDownstreamState:
         if self.view_state is None:

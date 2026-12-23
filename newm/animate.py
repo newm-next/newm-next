@@ -8,11 +8,15 @@ from threading import Lock
 
 from .interpolation import Interpolation
 from .state import LayoutState
+from .easing import get_easing
 
 
 logger = logging.getLogger(__name__)
 
 StateT = TypeVar('StateT')
+
+# See Interpolation.get
+FRONT_LAG = .12
 
 class Animatable:
     @abstractmethod
@@ -40,10 +44,8 @@ class Animate(Generic[StateT]):
                 ts = time.time()
                 self._animation = interpolation, s, d, ts, frame
 
-                perc = min((ts - s) / d, 1.0)
-
                 self._anim_damage()
-                return interpolation.get(perc)
+                return self._interpolate(interpolation, min((ts - s) / d, 1.0))
             else:
                 return default_state
 
@@ -51,9 +53,31 @@ class Animate(Generic[StateT]):
         with self._animation_lock:
             self._animation = None
 
+    @staticmethod
+    def _interpolate(interpolation: Interpolation[StateT], perc: float) -> StateT:
+        easing = get_easing()
+        return interpolation.get(easing(perc), easing(max(0., perc - FRONT_LAG) / (1. - FRONT_LAG)))
+
     def _animate(self, interp: Interpolation[StateT], dt: float) -> None:
-        self._animation = (interp, -1, dt, -1, 0)
+        with self._animation_lock:
+            if self._animation is not None:
+                # Interrupted, carry on from what is displayed right now
+                previous, s, d, last_ts, frame = self._animation
+                interp.start_from(self._interpolate(previous, min(max(0., last_ts - s) / d, 1.) if frame > 0 else 0.))
+            self._animation = (interp, -1, dt, -1, 0)
         self._anim_damage()
+
+    def is_animated(self) -> bool:
+        return self._animation is not None
+
+    def _replace_animation(self, interp: Interpolation[StateT]) -> None:
+        """
+        Carry on with different states, but the same timing
+        """
+        with self._animation_lock:
+            if self._animation is not None:
+                interp.keep_start(self._animation[0])
+                self._animation = interp, *self._animation[1:]
 
     def get_final_time(self) -> Optional[float]:
         if self._animation is not None and self._animation[1] > 0.:

@@ -6,7 +6,7 @@ import math
 import logging
 import os
 from itertools import product
-from threading import Thread
+from threading import Thread, Event
 
 from pywm import (
     PyWM,
@@ -207,7 +207,19 @@ class Animation:
 
         return False
 
-    def start(self) -> None:
+    def interrupt(self) -> None:
+        """
+        To be called instead of waiting for check_finished if something else is about to happen, which has to start right after
+        """
+        if self._final_state is not None:
+            self.layout.update(self._final_state)
+        if callable(self.then):
+            self.then()
+
+    def start(self, interrupts: bool = False) -> None:
+        """
+        If interrupts is set, what is displayed is still on its way to the current state
+        """
         try:
             self._initial_state, self._final_state = self.reducer(self.layout.state)
         except:
@@ -217,12 +229,15 @@ class Animation:
         if self._initial_state is not None:
             self.layout.update(self._initial_state)
 
+        if interrupts and self._final_state is None:
+            self._final_state = self.layout.state.copy()
+
         self._started = True
         if self._final_state is not None:
             # Enforce constraints on final state
             self._final_state.constrain_and_validate()
 
-            if self._final_state == self.layout.state:
+            if self._final_state == self.layout.state and not interrupts:
                 logger.debug("Skipping moot animation")
                 self._final_state = None
             else:
@@ -253,6 +268,7 @@ class LayoutThread(Thread):
         self._current_anim: Optional[Animation] = None
 
         self._running = True
+        self._wakeup = Event()
 
     def stop(self) -> None:
         self._running = False
@@ -275,6 +291,7 @@ class LayoutThread(Thread):
             else:
                 logger.debug("Queuing animation")
                 self._pending += [nxt]
+        self._wakeup.set()
 
     def on_overlay_destroyed(self) -> None:
         logger.debug("Thread: Finishing overlay...")
@@ -292,12 +309,15 @@ class LayoutThread(Thread):
                             self.layout.start_overlay(self._current_ovr)
                             self.layout.enter_constant_damage()
                     else:
-                        if self._current_anim is None and (
-                            self._current_ovr is None or self._pending[0].overlay_safe
-                        ):
+                        if self._current_ovr is None or self._pending[0].overlay_safe:
+                            interrupts = self._current_anim is not None
+                            if self._current_anim is not None:
+                                logger.debug("Thread: Interrupting animation...")
+                                self._current_anim.interrupt()
+
                             logger.debug("Thread: Starting animation...")
                             self._current_anim = self._pending.pop(0)
-                            self._current_anim.start()
+                            self._current_anim.start(interrupts)
                             self.layout.enter_constant_damage()
 
                 if self._current_anim is not None:
@@ -310,7 +330,8 @@ class LayoutThread(Thread):
             except Exception:
                 logger.exception("Unexpected during LayoutThread")
 
-            time.sleep(1.0 / 30.0)
+            self._wakeup.wait(1.0 / 30.0)
+            self._wakeup.clear()
 
 
 class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):

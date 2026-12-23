@@ -14,7 +14,7 @@ from .interpolation import ViewDownstreamInterpolation
 from .animate import Animate, Animatable
 from .overlay import MoveResizeFloatingOverlay
 from .config import configured_value
-from .widget import SSDs, BackgroundBlur
+from .widget import SSDs, BackgroundBlur, Shadow
 
 if TYPE_CHECKING:
     from .layout import Layout, Workspace
@@ -51,6 +51,7 @@ of this namespace are considered to be the bar, all others behave like any layer
 conf_bar_namespace = configured_value('panels.bar.namespace', cast(Optional[str], None))
 
 conf_anim_t = configured_value('anim_time', .3)
+conf_shadow_enabled = configured_value('view.shadow.enabled', True)
 
 conf_debug_scaling = configured_value('view.debug_scaling', False)
 
@@ -80,6 +81,12 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
         self._rules: dict[str, Any] = {}
 
         self._ssd: Optional[SSDs] = None
+        self._shadow: Optional[Shadow] = None
+
+        # See _validate_animation
+        self._animated_states: Optional[tuple[LayoutState, LayoutState]] = None
+        self._animated_geometry: Optional[tuple[tuple[int, int], tuple[int, int]]] = None
+
         self._background: Optional[BackgroundBlur] = None
         self._opacity: float = 1.0
 
@@ -885,12 +892,14 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
 
         self.validate_ssd(override_float=self._initial_kind == 2)
         self.validate_background()
+        self.validate_shadow(override_float=self._initial_kind == 2)
 
         return result
 
 
     def process(self, up_state: PyWMViewUpstreamState) -> PyWMViewDownstreamState:
         if self._mapped:
+            self._validate_animation(up_state)
             return self._process(self.reducer(up_state, self.wm.state))
 
         self.damage()
@@ -951,6 +960,28 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             return self._reducer_floating(up_state, state, self_state, ws, ws_state)
 
 
+    def _validate_animation(self, up_state: PyWMViewUpstreamState) -> None:
+        """
+        Clients adjust their size and decorations during an animation (e.g. leaving fullscreen brings back the titlebar). This changes
+        where to find the actual window within the surface - do not wait until the end of the animation to take it into account
+        """
+        if self._animated_states is None or not self.is_animated():
+            self._animated_states = None
+            return
+        if self._animated_geometry == (up_state.offset, up_state.size):
+            return
+        self._animated_geometry = up_state.offset, up_state.size
+
+        old_state, new_state = self._animated_states
+        try:
+            # The size of floating windows is the one of the client, changing it now would be a jump
+            if not old_state.get_view_state(self).is_tiled or not new_state.get_view_state(self).is_tiled:
+                return
+        except Exception:
+            return
+
+        self._replace_animation(ViewDownstreamInterpolation(self.wm, self.reducer(up_state, old_state), self.reducer(up_state, new_state)))
+
     def animate(self, old_state: LayoutState, new_state: LayoutState, dt: float) -> None:
         if self.up_state is None:
             return
@@ -959,11 +990,15 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
         nxt = self.reducer(self.up_state, new_state)
 
         self._animate(ViewDownstreamInterpolation(self.wm, cur, nxt), dt)
+        self._animated_states = old_state, new_state
+        self._animated_geometry = self.up_state.offset, self.up_state.size
 
         if self._ssd is not None:
             self._ssd.animate(old_state, new_state, dt)
         if self._background is not None:
             self._background.animate(old_state, new_state, dt)
+        if self._shadow is not None:
+            self._shadow.animate(old_state, new_state, dt)
 
     def flush_animation(self) -> None:
         Animate.flush_animation(self)
@@ -971,6 +1006,8 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             self._ssd.flush_animation()
         if self._background is not None:
             self._background.flush_animation()
+        if self._shadow is not None:
+            self._shadow.flush_animation()
 
     def _anim_damage(self) -> None:
         self.damage(False)
@@ -990,6 +1027,8 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             self._ssd.destroy()
         if self._background is not None:
             self._background.destroy()
+        if self._shadow is not None:
+            self._shadow.destroy()
 
         self.wm.destroy_view(self)
 
@@ -1032,6 +1071,7 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             float_pos = state.i + 0.1, state.j - 0.1
 
             self.validate_ssd(override_float=True)
+            self.validate_shadow(override_float=True)
             return state, state.copy(is_tiled=False, float_size=float_size, float_pos=float_pos)
 
         else:
@@ -1041,6 +1081,7 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             j = round(state.float_pos[1])
 
             self.validate_ssd(override_float=False)
+            self.validate_shadow(override_float=False)
             return state, state.copy(is_tiled=True, i=i, j=j, w=w, h=h)
 
 
@@ -1133,8 +1174,12 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
         if self._background is not None:
             self._background.destroy()
             self._background = None
+        if self._shadow is not None:
+            self._shadow.destroy()
+            self._shadow = None
 
         self.validate_background()
+        self.validate_shadow()
 
     def validate_ssd(self, override_float: Optional[bool] = None) -> None:
         if self.up_state is None:
@@ -1150,6 +1195,21 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             logger.debug("Destroying SSD for %s" % self)
             self._ssd.destroy()
             self._ssd = None
+
+    def validate_shadow(self, override_float: Optional[bool] = None) -> None:
+        if self.up_state is None or self.is_panel() or self.role == "layer":
+            return
+
+        # Floating windows with their own decorations usually bring their own shadow - and menus do not want one
+        floating = self.is_float(self.wm.state) if override_float is None else override_float
+        show = conf_shadow_enabled() and self._rules.get("shadow", True) and (not floating or self._needs_ssd(self.up_state))
+
+        if show and self._shadow is None:
+            self._shadow = self.wm.create_widget(Shadow, None, self, override_parent=self)
+            self._shadow.damage()
+        elif not show and self._shadow is not None:
+            self._shadow.destroy()
+            self._shadow = None
 
     def validate_background(self) -> None:
         needs_background = "blur" in self._rules and "radius" in self._rules["blur"] and "passes" in self._rules["blur"]
@@ -1205,6 +1265,8 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             self._ssd.damage()
         if self._background is not None:
             self._background.damage()
+        if self._shadow is not None:
+            self._shadow.damage()
 
     def on_focus_change(self) -> None:
         if self.is_focused():
@@ -1214,4 +1276,6 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             self._ssd.damage()
         if self._background is not None:
             self._background.damage()
+        if self._shadow is not None:
+            self._shadow.damage()
 

@@ -75,7 +75,9 @@ class FocusBorder(Animate[PyWMWidgetDownstreamState], PyWMWidget):
         cur = self.reducer(old_box, old_opacity)
         nxt = self.reducer(new_box, new_opacity)
 
-        self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt), dt)
+        view = self._parent.current_view
+        tiled = view is not None and view.is_tiled(self.wm.state)
+        self._animate(WidgetDownstreamInterpolation(self.wm, self, cur, nxt, follows_window=tiled), dt)
 
     def process(self) -> PyWMWidgetDownstreamState:
         return self._process(self.reducer(self._parent.current_box, 1.))

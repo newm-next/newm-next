@@ -13,7 +13,7 @@ from pywm import PyWMWidget, PyWMWidgetDownstreamState, PyWMOutput, DamageTracke
 from ..animate import Animate, Animatable
 from ..interpolation import WidgetDownstreamInterpolation
 from ..config import configured_value
-from ..util import get_color
+from ..util import get_border_color
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ class SSD(PyWMWidget, Animate[PyWMWidgetDownstreamState]):
         self._corner_radius = radius
         self.set_primitive("rounded_corners_border", [], [
             # Color
-            *get_color(conf_color()),
+            *get_border_color(conf_color(), ('', '', 0)),
             # Corner radius
             self._corner_radius * self._output.scale,
             # Width

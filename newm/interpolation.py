@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import TypeVar, Generic, TYPE_CHECKING
 import logging
+import math
 
 from pywm import PyWMViewDownstreamState, PyWMWidgetDownstreamState, PyWMDownstreamState, PyWMWidget
 
@@ -13,16 +14,67 @@ logger = logging.getLogger(__name__)
 
 conf_size_adjustment = configured_value("interpolation.size_adjustment", .5)
 
+"""
+Windows are squashed in the direction they move to and relax again, by at most this part of their size
+"""
+conf_squash = configured_value("anim_squash", 0.)
+
+def _squash(start: tuple[float, float], end: tuple[float, float], at: float, front_at: float, limit: float) -> tuple[float, float]:
+    """
+    One dimension, start and end being position and extent: The edge in front follows a bit later than the one in the back.
+    That way round windows never get into the way of their neighbours
+
+    Returns position and extent
+    """
+    low = start[0] + (end[0] - start[0]) * at
+    high = low + start[1] + (end[1] - start[1]) * at
+
+    d_low = end[0] - start[0]
+    d_high = d_low + end[1] - start[1]
+
+    max_squash = limit * (high - low)
+    if max_squash < .5 or d_low * d_high <= 0.:
+        return low, high - low
+
+    if d_high > 0.:
+        high += max_squash * math.tanh(d_high * (front_at - at) / max_squash)
+    else:
+        low += max_squash * math.tanh(d_low * (front_at - at) / max_squash)
+    return low, high - low
+
 StateT = TypeVar('StateT')
 class Interpolation(Generic[StateT]):
-    def get(self, at: float) -> StateT:
+    def get(self, at: float, front_at: float) -> StateT:
+        """
+        at is the progress, front_at the one of whatever is in front in the direction of the movement
+        """
         pass
+
+    def start_from(self, state: StateT) -> None:
+        """
+        Replace the initial state by what is displayed when a previous animation is interrupted
+        """
+        pass
+
+    def keep_start(self, previous: Interpolation[StateT]) -> None:
+        """
+        This one replaces previous, which possibly did not start from the initial state
+        """
+        pass
+
+def _replace(box: tuple[float, float, float, float], dimension: int, position: float, extent: float) -> tuple[float, float, float, float]:
+    if dimension == 0:
+        return position, box[1], extent, box[3]
+    return box[0], position, box[2], extent
 
 class LayoutDownstreamInterpolation(Interpolation[PyWMDownstreamState]):
     def __init__(self, layout: Layout, state0: PyWMDownstreamState, state1: PyWMDownstreamState) -> None:
         self.lock_perc = (state0.lock_perc, state1.lock_perc)
 
-    def get(self, at: float) -> PyWMDownstreamState:
+    def start_from(self, state: PyWMDownstreamState) -> None:
+        self.lock_perc = (state.lock_perc, self.lock_perc[1])
+
+    def get(self, at: float, front_at: float) -> PyWMDownstreamState:
         at = min(1, max(0, at))
         lock_perc=self.lock_perc[0] + at * (self.lock_perc[1] - self.lock_perc[0])
         if lock_perc < 0.0001:
@@ -39,6 +91,7 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
         self.size = (state0.size, state1.size)
         self.opacity = (state0.opacity, state1.opacity)
         self.lock_enabled = state0.lock_enabled
+        self._interrupted = False
         self.workspace = None
         if state0.workspace is not None and state1.workspace is not None:
             x, y, w, h = state0.workspace
@@ -55,6 +108,7 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
             self.workspace = x, y, w, h
 
         self.floating = (state0.floating, state1.floating)
+        self._limit = conf_squash() if not state0.floating and not state1.floating else 0.
         self.fixed_output = (state0.fixed_output, state1.fixed_output)
 
         self.anim = True
@@ -87,23 +141,59 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
                (ws_y+ws_h - 1. < y):
                 self._size_adjustment = 0.99
 
-    def get(self, at: float) -> PyWMViewDownstreamState:
-        if not self.anim:
-            at = 1.
+    def start_from(self, state: PyWMViewDownstreamState) -> None:
+        self.box = (state.box, self.box[1])
+        self.mask = (state.mask, self.mask[1])
+        self.corner_radius = (state.corner_radius, self.corner_radius[1])
+        self.opacity = (state.opacity, self.opacity[1])
+        self._interrupted = True
 
+    def keep_start(self, previous: Interpolation[PyWMViewDownstreamState]) -> None:
+        if not isinstance(previous, ViewDownstreamInterpolation) or not previous._interrupted:
+            return
+        self._interrupted = True
+        self.corner_radius = (previous.corner_radius[0], self.corner_radius[1])
+        self.opacity = (previous.opacity[0], self.opacity[1])
+
+        # The actual window stays where it was, but its place within the surface is a different one now
+        box, mask = previous.box[0], previous.mask[0]
+        new_box, new_mask = self.box[0], self.mask[0]
+        if min(mask[2], mask[3], new_mask[2], new_mask[3]) <= 0.:
+            return
+        x_scale, y_scale = mask[2] / new_mask[2], mask[3] / new_mask[3]
+        self.mask = ((new_mask[0] * x_scale, new_mask[1] * y_scale, mask[2], mask[3]), self.mask[1])
+        self.box = ((box[0] + mask[0] - self.mask[0][0], box[1] + mask[1] - self.mask[0][1], new_box[2] * x_scale, new_box[3] * y_scale), self.box[1])
+
+    def get(self, at: float, front_at: float) -> PyWMViewDownstreamState:
+        if not self.anim:
+            at = front_at = 1.
+
+        # Curves might overshoot, this only makes sense for the position
+        pos = at
         at = min(1, max(0, at))
         box=(
-            self.box[0][0] + (self.box[1][0] - self.box[0][0]) * at,
-            self.box[0][1] + (self.box[1][1] - self.box[0][1]) * at,
-            self.box[0][2] + (self.box[1][2] - self.box[0][2]) * at,
-            self.box[0][3] + (self.box[1][3] - self.box[0][3]) * at,
+            self.box[0][0] + (self.box[1][0] - self.box[0][0]) * pos,
+            self.box[0][1] + (self.box[1][1] - self.box[0][1]) * pos,
+            self.box[0][2] + (self.box[1][2] - self.box[0][2]) * pos,
+            self.box[0][3] + (self.box[1][3] - self.box[0][3]) * pos,
         )
         mask=(
-            self.mask[0][0] + (self.mask[1][0] - self.mask[0][0]) * at,
-            self.mask[0][1] + (self.mask[1][1] - self.mask[0][1]) * at,
-            self.mask[0][2] + (self.mask[1][2] - self.mask[0][2]) * at,
-            self.mask[0][3] + (self.mask[1][3] - self.mask[0][3]) * at,
+            self.mask[0][0] + (self.mask[1][0] - self.mask[0][0]) * pos,
+            self.mask[0][1] + (self.mask[1][1] - self.mask[0][1]) * pos,
+            self.mask[0][2] + (self.mask[1][2] - self.mask[0][2]) * pos,
+            self.mask[0][3] + (self.mask[1][3] - self.mask[0][3]) * pos,
         )
+        if self._limit > 0.:
+            for d in (0, 1):
+                # What is visible of the surface is the actual window, everything else has to follow
+                before = box[d] + mask[d], mask[d + 2]
+                after = _squash((self.box[0][d] + self.mask[0][d], self.mask[0][d + 2]),
+                                (self.box[1][d] + self.mask[1][d], self.mask[1][d + 2]), pos, front_at, self._limit)
+                if before[1] > 0.:
+                    scale = after[1] / before[1]
+                    box = _replace(box, d, after[0] - mask[d] * scale, box[d + 2] * scale)
+                    mask = _replace(mask, d, mask[d] * scale, mask[d + 2] * scale)
+
         res = PyWMViewDownstreamState(
             z_index=self.z_index[1] if at > 0.5 else self.z_index[0],
             box=box,
@@ -121,7 +211,8 @@ class ViewDownstreamInterpolation(Interpolation[PyWMViewDownstreamState]):
         return res
 
 class WidgetDownstreamInterpolation(Interpolation[PyWMWidgetDownstreamState]):
-    def __init__(self, layout: Layout, widget: PyWMWidget, state0: PyWMWidgetDownstreamState, state1: PyWMWidgetDownstreamState) -> None:
+    def __init__(self, layout: Layout, widget: PyWMWidget, state0: PyWMWidgetDownstreamState, state1: PyWMWidgetDownstreamState, follows_window: bool=False) -> None:
+        self._limit = conf_squash() if follows_window else 0.
         self.z_index = (state0.z_index, state1.z_index)
         self.box = (state0.box, state1.box)
         self.workspace = (state0.workspace, state1.workspace)
@@ -139,16 +230,23 @@ class WidgetDownstreamInterpolation(Interpolation[PyWMWidgetDownstreamState]):
                         self.anim = False
                         break
 
-    def get(self, at: float) -> PyWMWidgetDownstreamState:
-        if not self.anim:
-            at = 1.
+    def start_from(self, state: PyWMWidgetDownstreamState) -> None:
+        self.box = (state.box, self.box[1])
+        self.opacity = (state.opacity, self.opacity[1])
+        self.corner_radius = (state.corner_radius, self.corner_radius[1])
 
+    def get(self, at: float, front_at: float) -> PyWMWidgetDownstreamState:
+        if not self.anim:
+            at = front_at = 1.
+
+        # Curves might overshoot, this only makes sense for the position
+        pos = at
         at = min(1, max(0, at))
         box=(
-            self.box[0][0] + (self.box[1][0] - self.box[0][0]) * at,
-            self.box[0][1] + (self.box[1][1] - self.box[0][1]) * at,
-            self.box[0][2] + (self.box[1][2] - self.box[0][2]) * at,
-            self.box[0][3] + (self.box[1][3] - self.box[0][3]) * at,
+            self.box[0][0] + (self.box[1][0] - self.box[0][0]) * pos,
+            self.box[0][1] + (self.box[1][1] - self.box[0][1]) * pos,
+            self.box[0][2] + (self.box[1][2] - self.box[0][2]) * pos,
+            self.box[0][3] + (self.box[1][3] - self.box[0][3]) * pos,
         )
         workspace=(
             self.workspace[0][0] + (self.workspace[1][0] - self.workspace[0][0]) * at,
@@ -156,6 +254,10 @@ class WidgetDownstreamInterpolation(Interpolation[PyWMWidgetDownstreamState]):
             self.workspace[0][2] + (self.workspace[1][2] - self.workspace[0][2]) * at,
             self.workspace[0][3] + (self.workspace[1][3] - self.workspace[0][3]) * at,
         ) if self.workspace[0] is not None and self.workspace[1] is not None else None
+        if self._limit > 0.:
+            for d in (0, 1):
+                box = _replace(box, d, *_squash((self.box[0][d], self.box[0][d + 2]), (self.box[1][d], self.box[1][d + 2]), pos, front_at, self._limit))
+
         res = PyWMWidgetDownstreamState(
             z_index=self.z_index[1] if at > 0.5 else self.z_index[0],
             box=box,
