@@ -1,6 +1,6 @@
 # Installation on Arch Linux
 
-The simplest way is the installer, see the [README](../README.md#installing).
+The simplest way is the installer, see the [README](../README.md#install).
 
 ## With the aur
 

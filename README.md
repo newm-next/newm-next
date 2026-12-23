@@ -1,73 +1,32 @@
 # newm-next
 
-## Annoucment
+A Wayland compositor which arranges your windows on an endless wall instead of on numbered workspaces.
+You move around on it, zoom out to see more, and zoom in to focus. It is made for laptops and touchpads, and works just as well with the keyboard.
 
-Come talk to us on [discord](https://discord.gg/GnCsYRWtBq)!
+![Overview of the wall with three blocks of windows](./doc/images/blocks.jpg)
 
-[video couteresy of Audrick Yeu](https://www.youtube.com/watch?v=IkriZGyjoeU), used with permission.
+- **One wall for everything**: Windows are placed on a grid next to each other, without overlapping. Zoom out and they are resized to stay usable.
+- **[Blocks](./doc/blocks.md)**: Put windows into a group and move it around as a whole, with the same keys.
+- **Smooth**: Touchpad gestures follow your fingers, and a camera flies over the wall when you go far.
+- **[Your look](./doc/look_and_feel.md)**: Shadows, gradient borders, rounded corners, blur, and animations from plain to jelly.
+- **Optional [desktop shell](./shell/README.md)**: Bar, launcher, notifications, quick settings and lock screen.
+- **Configured in Python**: Values, or functions if you want something clever. Changes apply without a restart.
 
-## Current state
+newm-next continues [newm](https://github.com/jbuchermn/newm) by Jonas Bucher. Questions, ideas, or just want to show your wall? Join us on [Discord](https://discord.gg/GnCsYRWtBq).
 
-Unfortunately, the orignal author of newm, jbuchermn no longer has the time to maintain this project.
+**Contents**: [Requirements](#requirements) · [Install](#install) · [First steps](#first-steps) · [Configuration](#configuration) · [Update and uninstall](#update-and-uninstall) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
 
-I have been contributing to this project( @Pandademic on github, if you need proof), and have decided to fork it here for the sake of keeping it alive and maintained.
+## Requirements
 
-This IS a fork, and is reflected as such in [./LICENSE](./LICENSE)
+- **Arch Linux** or a derivative (EndeavourOS, Manjaro, CachyOS, ...). It is developed and tested on Arch itself. For anything else see [other distributions](#other-distributions).
+- An up to date system: `sudo pacman -Syu`
+- A graphics driver supporting OpenGL ES 2, as Mesa does for Intel and AMD
+- `git`, `sudo` (or `doas`), and an internet connection
 
+The installer takes care of everything else. For the desktop shell, some parts depend on services you probably have already: PipeWire with WirePlumber (sound),
+NetworkManager (Wi-Fi), BlueZ (Bluetooth) and UPower (battery). Whatever is missing is just not shown.
 
-## Idea
-
-**newm-next** is a Wayland compositor written with laptops and touchpads in mind. The idea is, instead of placing windows inside the small viewport (that is, the monitor) to arrange them along an arbitrarily large two-dimensional wall (generally without windows overlapping) and focus the compositors job on moving around along this wall efficiently and providing ways to the user to rearrange the wall such that they find the overall layout intuitive.
-
-So, windows are placed on a two-dimensional grid of tiles taking either one by one, one by two, two by one, ... tiles of that grid. The compositor shows a one by one, two by two, ... view of that grid but scales the windows so they are usable on any zoom level (that is, zooming out the compositor actually changes the windows sizes). This makes for example switching between a couple of fullscreen applications very easy - place them in adjacent one by one tiles and have the compositor show a one by one view. And if you need to see them in parallel, zoom out. Then back in, and so on...
-
-The basic commands therefore are navigation (left, right, top, bottom) and zoom-in and -out. These commands can be handled very intuitively on the touchpad (one- and two-finger gestures are reserved for interacting with the apps):
-
-- Use three fingers to move around the wall
-- Use four fingers to zoom out (move them upward) or in (downward)
-
-To be able to arrange the windows in a useful manner, use
-
-- `Logo` (default , unless configured otherwise) + one finger on the touchpad to move windows
-- `Logo` (default , unless configured otherwise) + two fingers on the touchpad to change the extent of a window
-
-To get a quick overview of all windows, just hit the `Logo` (default , unless configured otherwise) key.
-Additionally with a quick 5-finger swipe a launcher panel can be opened.
-
-These behaviours can (partly) be configured (see below for setup). By default (check [default_config.py](newm/default_config.py)), the following key bindings (among others) are in place
-
-- `Logo-hjkl`: Move around
-- `Logo-un`: Scale
-- `Logo-HJKL`: Move windows around
-- `Logo-Ctrl-hjkl`: Resize windows
-- `Logo-f`: Toggle a fullscreen view of the focused window (possibly resizing it)
-- ...
-
-Windows have shadows, smooth rounded corners and a border which might be a gradient, and they move like something with a weight - or like jelly.
-See [Look and feel](./doc/look_and_feel.md#windows-and-animations) to make it yours, or to turn it off.
-
-Several windows belong together? Make them a [block](./doc/blocks.md), and move it around the wall as a whole. It is the same keys as for windows, just
-from further away.
-
-## Roadmap
-
-the current master branch is/was jbuchermn's 0.3 release, as a wip.
-
-In honor of his efforts, the next release will be 0.4, built of from here.
-
-Goals include:
-
-- [ ] get the touchscreen patches to work with this version
-- [x] hike to latest wlroots
-- [x] MAYBE: fix up/update build system
-- [x] investigate various bugs that have been filed
-- [x] get newm to build without having ugly wlroots errors sometimes.
-
-
-
-## Installing
-
-### Arch Linux and derivatives
+## Install
 
 ```sh
 git clone https://github.com/newm-next/newm-next.git
@@ -75,194 +34,161 @@ cd newm-next
 ./install.sh
 ```
 
-This asks for a terminal, the keyboard layout (QWERTY or AZERTY, or any other) and whether to install the [desktop shell](shell/README.md),
-and does the rest: system packages, newm and its Python dependencies in a directory of their own (`~/.local/share/newm`), a configuration
-to start with, and an entry on the login screen. An existing configuration is only replaced if you say so, with a backup.
+Run it as your user, not as root. It asks for:
 
-- `newm-update` updates newm, also needed when the system moves to a new version of Python
-- `./install.sh uninstall` removes it again
-- `./install.sh --help` lists the options to install without questions
+1. your **terminal**: foot, alacritty, kitty, wezterm, ghostty, or another one
+2. your **keyboard**: QWERTY, AZERTY, or any other layout
+3. whether you want the **desktop shell**. Without it there are simple bars, a launcher and a lock screen in the terminal
 
-To support another distribution, add its package names to [installer/distros](installer/distros/arch.sh).
+Then it installs the missing packages, builds newm (a minute or two), writes a configuration, and adds newm to the login screen.
+**Log out and choose "newm"**, or run `start-newm` from a TTY.
 
-### Arch Linux, from the AUR
+> Keep the `newm-next` directory, `newm-update` needs it.
 
-[Install on Arch linux](doc/install_Arch_Linux.md)
+### What goes where
 
-There is a AUR package, `newm-next-git`.
+| Path                                            |                                                                      |
+|-------------------------------------------------|----------------------------------------------------------------------|
+| `~/.config/newm/`                               | Your configuration. Updates never touch it                           |
+| `~/.local/share/newm/`                          | newm itself, with its Python packages apart from those of the system |
+| `~/.local/bin/`                                 | `start-newm`, `newm-cmd` and `newm-update`                           |
+| `/usr/share/wayland-sessions/newm-user.desktop` | The entry on the login screen                                        |
+| `~/.cache/newm/`                                | Logs                                                                 |
 
-Someone told me that the PKGBUILD was faulty. It works but it needs some fixing.
+If there already is a configuration, you are asked whether to keep it. If not, it is renamed, not deleted.
 
-
-### NixOS (NEEDS TO BE DONE, NOT WORKING)
-
-flakes are probably the easiest way to do this.
-
-```sh
-nix build "github:newm-next/newm-next#newm-next"
-./result/bin/start-newm -d
-```
-
-Note that this probably does not work outside nixOS. To fix OpenGL issues on other
-linux distros using nix as a (secondary) package manager, see
-[nixGL](https://github.com/guibou/nixGL). 
-
-Known issues
--------------
-
-PAM authentication appears to be broken in this setup.
-
-### Installing with pip
-
-[pywm-next](https://github.com/newm-next/pywm-next) is the  main dependency of newm-next. If all prerequisites are installed, the command:
+### Without questions
 
 ```sh
-pip3 install --user git+https://github.com/newm-next/pywm-next
+./install.sh --yes --terminal kitty --keyboard azerty --no-shell
 ```
 
-should suffice (if meson fails with `No module named 'mesonbuild'`, e.g. on Arch, add `--no-build-isolation`). Additionally, unless configured otherwise, newm-next uses alacritty as its default terminal.
+`./install.sh --help` lists all options.
 
-To install newm:
+### Other distributions
+
+There is no package list for them yet. Install the equivalents of the packages in [installer/distros/arch.sh](./installer/distros/arch.sh) yourself, then:
 
 ```sh
-pip3 install --user git+https://github.com/newm-next/newm-next
+./install.sh --skip-packages
 ```
 
-Installing newm this way means it cannot be used as a login manager, as it can only be started by your current user (see below)
+The versions needed are in the [README of pywm-next](https://github.com/newm-next/pywm-next#build-dependenices), the part of newm written in C. If it works, a file for your
+distribution next to `arch.sh` is a very welcome contribution. The Nix flake in this repository does not work at the moment.
 
-### Usage
+## First steps
 
-Start newm using
+| Keys                         |                                               |
+|------------------------------|-----------------------------------------------|
+| `Super`                      | Overview of all windows, and back             |
+| `Super+Enter`                | Terminal                                      |
+| `Super+Space`                | Launcher                                      |
+| `Super+arrows` or `hjkl`     | Go to another window                          |
+| `Super+Shift+arrows`         | Move the window                               |
+| `Super+Ctrl+arrows`          | Resize the window                             |
+| `Super+u` / `Super+n`        | Zoom out / in                                 |
+| `Super+f`                    | Fullscreen                                    |
+| `Super+v`                    | Let the window float                          |
+| `Super+q`                    | Close the window                              |
+| `Super+g`                    | Put the window into a [block](./doc/blocks.md) |
+| `Super+a`                    | Quick settings (desktop shell only)           |
+| `Super+p`                    | Lock the screen                               |
+| `Super+Shift+c`              | Apply changes of the configuration            |
+| `Super+Shift+p`              | Quit                                          |
 
-```sh
-start-newm -d
-```
+On the touchpad:
 
-it will log to `$HOME/.cache/newm/newm_log`, if this file exists, it will move it to `$HOME/.cache/newm/newm_log.old.$year-$month-$day-$epoch`(the timestamps of its last edit)
+| Fingers           |                                  |
+|-------------------|----------------------------------|
+| Three             | Move around on the wall          |
+| Four, up / down   | Zoom out / in                    |
+| Five              | Launcher                         |
+| `Super` + one     | Move the window                  |
+| `Super` + two     | Resize the window                |
 
-you can use the `-d` flag for a more verbose, debug-y output.
-you can use the `-c` flag to point it toward a config file.
+These are the keys of the configuration written by the installer, all of them can be changed.
 
 ## Configuration
 
-### Setting up the config file and first example
+Everything is in `~/.config/newm/config.py`. Edit it, then press `Super+Shift+c`. For example:
 
-Configuring is handled via Python and read from either `$HOME/.config/newm/config.py` or (lower precedence) `/etc/newm/config.py`. Take `default_config.py` as a basis; details on the possible keys are provided below.
-
-The `default_config.py` file can be found in the [repo](newm/default_config.py) or on your computer at `/usr/lib/pythonX.XX/site-packages/newm/default_config.py`
-
-With the installer there already is one to start with. Otherwise copy it to `$HOME/.config/newm/config.py` and adjust, e.g. for a German HiDPI MacBook with a wallpaper placed in the home folder,
-
-```py
-import os
-from pywm import (
-    PYWM_MOD_LOGO,
-    PYWM_MOD_ALT
-)
-
-def on_startup():
-    os.system("waybar &")
-
-def on_reconfigure():
-    os.system("notify-send newm \"Reloaded configuration\" &")
-
-panels = {
-    'top_bar': {'native': {'enabled': False}},
-    'bottom_bar': {'native': {'enabled': False}},
-}
-
-background = {
-    'path': os.environ['HOME'] + '/wallpaper.jpg'
-}
-
+```python
+# A HiDPI screen, and another one to the right of it
 outputs = [
-    { 'name': 'eDP-1', 'scale': 2. }
+    {'name': "eDP-1", 'scale': 2., 'pos_x': 0, 'pos_y': 0},
+    {'name': "HDMI-A-1", 'pos_x': 1440, 'pos_y': 0},
 ]
 
-pywm = {
-    'xkb_model': "macintosh",
-    'xkb_layout': "de,de",
-    'xkb_options': "caps:escape",
+# Softer animations
+anim_time = .5
+anim_curve = 'jelly'
+
+# Around the focused window
+focus = {
+    'gradient': {'primary': "#5cc8c0ff", 'secondary': "#a070ffff", 'angle': 45},
 }
 ```
 
-### Configuring
+[All options](./doc/config.md) are documented, and [Look and feel](./doc/look_and_feel.md) has examples to copy. The desktop shell has a file of its own,
+`~/.config/newm/shell.json`, see [its documentation](./shell/README.md).
 
-The configuration works by evaluating the python config file and extracting the variables which the file exports. So basically you can do whatever you please to provide the configuration values,
-hence why certain config elements are callbacks. Some elements are hierarchical, to set these use Python dicts - e.g. for `x.y`:
+A running newm is controlled with `newm-cmd`, e.g. `newm-cmd lock` or `newm-cmd update-config`. `newm-cmd --help` lists all commands.
 
-```py
-x = {
-    'y': 2.0
-}
+## Update and uninstall
+
+```sh
+newm-update
 ```
 
-The configuration can be dynamically updated (apart from a couple of fixed keys) using `Layout.update_config` (by default bound to `Mod+C`).
+Also run it after a system update which brings a new version of Python. It takes effect the next time newm starts.
 
-See [config](./doc/config.md) for a documentation on all configurable values.
-
-**BEWARE that functions (as in keybindings, `on_startup`, ...) are run synchronously in the compositor thread.**
-
-### Troubleshooting: Touchpad
-
-It is very much encouraged to use evdev, instead of python gestures (see [config](./doc/config.md)), however these might not work right from the start. Try:
-
-```
-ls -al /dev/input/event*
-evtest
+```sh
+./install.sh uninstall
 ```
 
-This is a required prerequisite to use the python-side (smoother) gestures. C-side or DBus gestures do not require this.
+This keeps your configuration, the logs, and the system packages.
 
-As a side note, this is not necessary for a Wayland compositor in general as the devices can be accessed through `systemd-logind` or `seatd` or similar.
-However the python `evdev` module does not allow instantiation given a file descriptor (only a path which it then opens itself),
-so usage of that module would no longer be possible in this case (plus at first sight there is no easy way of getting that file descriptor to the 
-Python side). Also `wlroots` (`libinput` in the backend) does not expose touchpads as what they are (`touch-down`, `touch-up`, `touch-motion` for any
-number of parallel slots), but only as pointers (`motion` / `axis`), so gesture detection around `libinput`-events is not possible as well.
+## Troubleshooting
 
-Therefore, we're stuck with the less secure (and a lot easier) way of using the group (probably) named `input`.
+**newm does not start, or brings you back to the login screen.** The reason is most likely at the end of `~/.cache/newm/newm_log`. Logs of previous runs are next to it.
+Run `start-newm -d` from a TTY to get more details.
 
-## Next steps
+**`start-newm` or `newm-update` is not found.** `~/.local/bin` is not in your `PATH`. Add it, or use `~/.local/bin/newm-update`.
 
-- [Tips and tricks](./doc/tips_and_tricks.md)
-- [Environment setup](./doc/env_wayland.md)
-- [Systemd integration](./doc/systemd.md)
-- [Look and feel](./doc/look_and_feel.md)
+**The installation fails.** Update your system first, packages which are not found usually are due to an outdated one. The log is in `~/.local/share/newm/install.log`.
+
+**The bar is gone.** Run `pkill -f shell.qml`, newm starts it again.
+
+**The end of touchpad gestures is not recognized well.** Alternatively newm is able to read the touchpad directly, which is smoother but requires your user to be in the group
+`input`. See [gesture providers](./doc/config.md#config-gesture-providers) and the [background](./doc/LEGACY.md#troubleshooting-touchpad).
+
+**Touchscreens** are not supported yet.
+
+Something else? Ask on [Discord](https://discord.gg/GnCsYRWtBq) or open an [issue](https://github.com/newm-next/newm-next/issues), please with your log.
+
+## Documentation
+
 - [Blocks: Arrange windows in groups](./doc/blocks.md)
-- [Desktop shell and how to customize it](./shell/README.md)
+- [Look and feel](./doc/look_and_feel.md)
+- [All configuration options](./doc/config.md)
+- [Desktop shell](./shell/README.md)
+- [Tips and tricks](./doc/tips_and_tricks.md)
+- [Environment variables for Wayland](./doc/env_wayland.md)
+- [systemd integration](./doc/systemd.md)
+- [Installing on Arch Linux using the AUR](./doc/install_Arch_Linux.md) (not tested with the current version, prefer the installer)
+- [The previous README](./doc/LEGACY.md), with more about the idea, the history, and logging in using greetd
 
-### Using newm-cmd
+## License
 
-`newm-cmd` provides a way to interact with a running newm instance from command line:
-
-- `newm-cmd inhibit-idle` prevents newm from going into idle states (dimming the screen)
-- `newm-cmd update-config` reloads the configuration
-- `newm-cmd config` prints the configuration
-- `newm-cmd lock` locks the screen
-- `newm-cmd open-virtual-output <name>` opens a new virtual output (see [newm-sidecar](https://github.com/jbuchermn/newm-sidecar))
-- `newm-cmd close-virtual-output <name>` close a virtual output
-- `newm-cmd clean` removes orphaned states, which can happen, but shouldn't (if you encounter the need for this, please file a bug)
-- `newm-cmd debug` prints out some debug info on the current state of views
-- `newm-cmd unlock` unlocks the compositor (unless `enable_unlock_command` is `False`, as in the configuration written by the installer) - this is useful in case you have trouble setting up the lock screen.
-
-### Logging straight into newm (greetd) 
-
-Make sure to install newm-next as well as pywm-next and a newm panel in a way in which the `greeter` user has access.
-
-Place newm-next configuration in `/etc/newm/config.py` and check, after logging in as `greeter`, that `start-newm` works and shows the login panel (login itself should not work). If it works, set
-
-```toml
-command = "start-newm"
-```
-
-in `/etc/greetd/config.toml`.
-
+[MIT](./LICENSE)
 
 ## Credits
 
 Thank you to:
 
 - Jonas Bucher for starting newm
-- Diego Aguilar for maintaing the atha AUR package and all the support and help you gave newm
-- Audrick Yeu for the amazing insight on the project, countless amount of time spent on improving the experience of users, and for the lovely readme video!
-- and all the other contributors to both newm, newm-atha and newm-next!
+- Atharv "atha" Gupte for keeping it alive as newm-atha
+- Diego Aguilar for maintaining the atha AUR package and all the support and help you gave newm
+- Audrick Yeu for the amazing insight on the project, countless amount of time spent on improving the experience of users, and for the lovely
+  [readme video](https://www.youtube.com/watch?v=IkriZGyjoeU)!
+- and all the other contributors to newm, newm-atha and newm-next!
