@@ -25,7 +25,19 @@ pywm = {
 # outputs = [{'name': "eDP-1", 'scale': 1.5, 'pos_x': 0, 'pos_y': 0}]
 
 background = {'path': "@WALLPAPER@", 'anim': False}
-anim_time = .2
+anim_time = .4
+anim_curve = 'snappy'  # or 'jelly', 'spring', 'ease-out', 'ease-in-out', 'linear'
+
+view = {
+    'corner_radius': 12,
+    'shadow': {'enabled': True, 'size': 14, 'offset': (0, 4), 'color': "#00000090"},
+}
+
+# Around the window in use
+focus = {
+    'color': "#5cc8c0cc",
+    # 'gradient': {'primary': "#5cc8c0ff", 'secondary': "#a070ffff", 'angle': 45},
+}
 blend_time = .5
 
 # Only a password unlocks the screen, not "newm-cmd unlock"

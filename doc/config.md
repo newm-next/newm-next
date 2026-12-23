@@ -74,11 +74,18 @@ Some basic appearence and animation related configuration:
 | `background.anim`               | `True`        | Bool: Prevent (`False`) background movement                                                                                                                                        |
 | `blend_time`                    | `1.0`         | Number: Time in seconds to blend in and out (at startup and shutdown)                                                                                                              |
 | `anim_time`                     | `.3`          | Number: Timescale of all animations in seconds                                                                                                                                     |
+| `anim_curve`                    | `'snappy'`    | Progress of animations: `'snappy'` (picks up speed, then settles after going a tiny bit too far), `'jelly'` (softer, use it with an `anim_time` of about `.5` and `anim_squash`), `'ease-out'`, `'ease-in-out'`, `'linear'`, `'spring'` (goes further and comes back), four numbers as in the `cubic-bezier` of CSS (e.g. `(.2, .9, .3, 1.)`), or a function from 0..1 to 0..1 |
+| `anim_squash`                   | `0`           | Number: Squash moving windows by at most this part of their size, e.g. `.06` |
 | `corner_radius`                 | `18`          | Number: Radius of blacked out corners of display (0 to disable)                                                                                                                    |
 | `view.corner_radius`            | `12`          | Number: Corner radius of views (0 to disable)                                                                                                                                      |
+| `view.shadow.enabled`           | `True`        | Bool: Shadows below windows (for a single window: `rules` returning `{ 'shadow': False }`) |
+| `view.shadow.size`              | `14`          | Number: Extent of the shadow (pixels) |
+| `view.shadow.offset`            | `(0, 4)`      | Tuple: Position of the shadow relative to the window (pixels) |
+| `view.shadow.color`             | `'#00000090'` | Color of the shadow, `#RRGGBBAA` |
 | `view.padding`                  | `6`           | Number: Padding around windows in normal mode (pixels)                                                                                                                             |
 | `view.fullscreen_padding`       | `0`           | Number: Padding around windows when they are in fullscreen (pixels)                                                                                                                |
 | `interpolation.size_adjustment` | `.5`          | Number: When window size adjustments of windows (slow) happen during gestures and animations, let them take place at the middle (`.5`) or closer to start / end (`.1` / `.9` e.g.) |
+| `pywm.resize_blend_time`        | `0.15`        | Number: Seconds to blend from the old into the new contents of a window when its size is adjusted during an animation (`0` to switch at once) |
 
 A very basic server-side decoration implementation is available (unicolor rounded corners border around a view). This will be displayed on views requesting SSDs and floating views.
 
@@ -130,6 +137,7 @@ The most important configuration options with regard to behaviour are `mod` and 
 The following rules can be used in `view.rules`:
 - `opacity` (e.g. `lambda view: {'opacity': 0.8 }`): Set transparency of view.
 - `blur` (e.g. `lambda view: { 'blur': { 'raidus': 5, passes: 2 }}`): Apply background Kawase blur with radius and passes.
+- `shadow` (e.g. `lambda view: { 'shadow': False }`): No shadow for this window.
 - `float`, `float_size` (oprional) and `float_pos` (optional), e.g. `lambda view: { 'float': True, 'float_size': (300, 300), 'float_pos': (0.5, 0.5)}`: Always open certain views floating, possibly supplying size and position.
 
 Gesture bindings can be configured, where the first entry in the tuple describes a modifier (e.g. "L", the gesture will only be detected if Logo is held down meanwhile). The examples below are exhaustive for 1-5 finger gestures which can be used:

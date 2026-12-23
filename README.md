@@ -43,6 +43,9 @@ These behaviours can (partly) be configured (see below for setup). By default (c
 - `Logo-f`: Toggle a fullscreen view of the focused window (possibly resizing it)
 - ...
 
+Windows have shadows, smooth rounded corners and a border which might be a gradient, and they move like something with a weight - or like jelly.
+See [Look and feel](./doc/look_and_feel.md#windows-and-animations) to make it yours, or to turn it off.
+
 ## Roadmap
 
 the current master branch is/was jbuchermn's 0.3 release, as a wip.

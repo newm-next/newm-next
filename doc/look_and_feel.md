@@ -47,6 +47,52 @@ def on_reconfigure():
         os.system(config)
 ```
 
+## Windows and animations
+
+Shadows, borders and the movement of windows, with everything at once:
+
+```python
+anim_time = .4
+anim_curve = 'snappy'  # or 'spring', 'ease-out', 'ease-in-out', 'linear'
+
+view = {
+    'corner_radius': 12,
+    'padding': 8,
+    'shadow': {'size': 20, 'offset': (0, 6), 'color': '#000000a0'},
+}
+
+focus = {
+    'width': 2,
+    'gradient': {'primary': '#5cc8c0ff', 'secondary': '#a070ffff', 'angle': 45},
+}
+```
+
+Windows made of jelly:
+
+```python
+anim_time = .5
+anim_curve = 'jelly'
+anim_squash = .06  # 0 to not deform them
+```
+
+`anim_curve` also takes four numbers, as designed on [cubic-bezier.com](https://cubic-bezier.com), or any function from 0..1 to 0..1. A new action
+interrupts a running animation, so longer ones do not slow you down.
+
+No shadow for some windows (see `rules` in [config](./config.md)):
+
+```python
+def rules(view):
+    if view.app_id == "mpv":
+        return {'shadow': False}
+
+view = {'rules': rules}
+```
+
+When a window gets its new size during an animation, its old contents blend into the new ones (`pywm = {'resize_blend_time': .15}`, `0` to
+disable). Some applications wait before they redraw, for kitty add `resize_debounce_time 0 0` to `kitty.conf`.
+
+As plain as possible, also saves some work for the GPU: `anim_curve = 'linear'` and `view = {'shadow': {'enabled': False}}`.
+
 ## Configure Bar
 
 ### newm shell
