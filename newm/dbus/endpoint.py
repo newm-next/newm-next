@@ -55,15 +55,19 @@ class DBusEndpoint(Thread):
         self.bus.register_service("org.newm.Auth")
         self.bus.register_service("org.newm.Auth.Request")
 
-        bus = SystemMessageBus()
-        proxy = bus.get_proxy("org.freedesktop.login1", "/org/freedesktop/login1")
-
         def handle_prepare_for_sleep(sleep: bool) -> None:
             if sleep:
                 self.layout.on_sleep()
             else:
                 self.layout.on_wakeup()
-        proxy.PrepareForSleep.connect(handle_prepare_for_sleep)
+
+        try:
+            bus = SystemMessageBus()
+            proxy = bus.get_proxy("org.freedesktop.login1", "/org/freedesktop/login1")
+            proxy.PrepareForSleep.connect(handle_prepare_for_sleep)
+        except Exception:
+            # Everything else, unlocking in particular, does not depend on it
+            logger.exception("Could not connect to logind, not noticing sleep and wakeup")
 
         self.loop.run()
 

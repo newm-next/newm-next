@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Optional, cast
+from typing import Any, Callable, Optional, cast
 
 from threading import Thread
 import subprocess
@@ -25,6 +25,11 @@ conf_cmds = {
     'launcher': configured_value("panels.launcher.cmd", cast(Optional[str], "alacritty -e newm-panel-basic launcher")),
 }
 
+"""
+If set, called (with the layout) instead of showing the launcher panel, e.g. to open the launcher of a desktop shell
+"""
+conf_launcher_action = configured_value("panels.launcher.action", cast(Optional[Callable[[Any], Any]], None))
+
 conf_cwds = {k: configured_value("panels.%s.cwd" % k, cast(Optional[str], None)) for k in all_panels}
 
 class PanelLauncher:
@@ -32,6 +37,7 @@ class PanelLauncher:
         self.panel = panel
 
         self._proc: Optional[subprocess.Popen] = None
+        self._started = 0.
 
     def get_pid(self) -> Optional[int]:
         if self._proc is not None:
@@ -48,11 +54,15 @@ class PanelLauncher:
 
         logger.info("Starting %s in %s", cmd, cwd)
         try:
+            self._started = time.time()
             self._proc = subprocess.Popen(cmd.split(" "), cwd=cwd)
         except:
             logger.exception("Subprocess")
 
     def check(self) -> None:
+        if self.panel == "launcher" and conf_launcher_action() is not None:
+            return
+
         cmd = conf_cmds[self.panel]()
         if cmd is None:
             return
@@ -63,6 +73,12 @@ class PanelLauncher:
         except Exception:
             logger.info("Subprocess for panel %s died", self.panel)
             self._start()
+
+    def should_restart_now(self) -> bool:
+        """
+        Nobody wants to wait for the next check in front of a locked screen - as long as this is not a crash loop
+        """
+        return self._proc is not None and self._proc.poll() is not None and time.time() - self._started > 5.
 
     def stop(self) -> None:
         try:
@@ -97,8 +113,8 @@ class PanelsLauncher(Thread):
     def run(self) -> None:
         i = 0
         while self._running:
-            if i%50 == 0:
-                for p in self._panels:
+            for p in self._panels:
+                if i%50 == 0 or p.should_restart_now():
                     p.check()
             i += 1
             time.sleep(.5)

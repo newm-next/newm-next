@@ -1,50 +1,12 @@
 #!/usr/bin/env python3
-import sys
 import argparse
 
 from newm import run
 
-no_args = False
+parser = argparse.ArgumentParser(prog="start-newm")
+parser.add_argument("-d", "--debug", action="store_true", help="more logs")
+parser.add_argument("-p", "--profile", action="store_true", help="print a profile on exit (needs yappi)")
+parser.add_argument("-c", "--config", help="use this configuration file")
+args = parser.parse_args()
 
-args = sys.argv
-
-args.pop(0)
-
-print("newm-next: hello there!")
-print("newm-next: .start-newm args recived: ",args)
-
-if(len(args) == 1):
-    print("newm-next: [WARN] no arguments provided")
-    no_args = True
-
-debug = False
-profile = False
-config_file = None
-
-if(no_args != True):
-    if('-d' or '--debug' in args):
-        debug = True
-        if '-d' in args:
-            args.remove('-d')
-        else:
-            args.remove('--debug')
-
-    if('-p' or '--profile' in args):
-        profile = True
-        if '-p' in args:
-            args.remove('-p')
-        else:
-            args.remove('--profile')
-
-    if('-c' or '--config' in args):
-        if '-c' in args:
-            args.remove('-c')
-        else:
-            args.remove('--config')
-
-        config_file = args[0]
-
-
-
-
-run(debug, profile, config_file)
+run(args.debug, args.profile, args.config)

@@ -19,6 +19,7 @@ class Workspace:
 
         # Hint at view._handle to focus when switching to this workspace (not guaranteed to exist anymore)
         self.focus_view_hint: Optional[int] = None
+        self.focus_before_layer: Optional[int] = None
 
     def swallow(self, other: Workspace) -> bool:
         if self.pos_x + self.width <= other.pos_x:

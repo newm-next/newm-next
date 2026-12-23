@@ -20,8 +20,6 @@ fi
 
 popd
 
-args=$@
-
 export XDG_SESSION_DESKTOP="newm-next"
 echo "newm-next version 0.4.2"
 echo "script dir is $DIR"
@@ -32,4 +30,4 @@ else
     echo "arguments are: $@"
 fi
 
-exec $DIR/.start-newm "$args" > $LOGDIR/newm_log 2>&1
+exec "$DIR/.start-newm" "$@" > "$LOGDIR/newm_log" 2>&1

@@ -28,7 +28,8 @@ from .config import configured_value, load_config, print_config
 
 from .key_processor import KeyProcessor
 from .dbus import DBusEndpoint, DBusGestureProvider
-from .panel_launcher import PanelsLauncher
+from .panel_launcher import PanelsLauncher, conf_launcher_action
+from .ipc import Ipc
 from .auth_backend import AuthBackend
 
 from .widget import TopBar, BottomBar, Background, Corner, FocusBorders
@@ -325,6 +326,8 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self.auth_backend = AuthBackend(self)
         self.panel_launcher = PanelsLauncher()
         self.dbus_endpoint = DBusEndpoint(self)
+        self.ipc = Ipc(self)
+        self._last_window: Optional[int] = None
 
         self.gesture_providers: list[GestureProvider] = []
 
@@ -565,6 +568,8 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self._setup(reconfigure=False)
 
         self.thread.start()
+        # Before starting anything which might want to connect
+        self.ipc.setup()
         self.panel_launcher.start()
         self.dbus_endpoint.start()
 
@@ -604,6 +609,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
     def _terminate(self) -> None:
         super().terminate()
         self.dbus_endpoint.stop()
+        self.ipc.stop()
         self.panel_launcher.stop()
         for p in self.gesture_providers:
             p.stop()
@@ -659,7 +665,16 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             ) -> tuple[Optional[LayoutState], LayoutState]:
                 return None, state.copy(lock_perc=0.0, background_opacity=1.0)
 
-            self.animate_to(reducer, conf_anim_t(), lambda: self.update_cursor())
+            def unlocked() -> None:
+                self.update_cursor()
+
+                # Back to the window used before, unless something else has been focused already
+                focused = self.find_focused_view()
+                if self._last_window in self._views and (focused is None or focused.panel == "lock"):
+                    self._views[self._last_window].focus()
+
+            self.ipc.auth_done()
+            self.animate_to(reducer, conf_anim_t(), unlocked)
 
     """
     Utilities
@@ -936,6 +951,10 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
                 and gesture.kind == conf_gesture_binding_launcher()[1]
             ):
                 logger.debug("...Launcher")
+                if (action := conf_launcher_action()) is not None:
+                    action(self)
+                    return False
+
                 ovr = LauncherOverlay(self)
                 ovr.on_gesture(gesture)
                 self.enter_overlay(ovr)
@@ -1033,6 +1052,12 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
                 if p is not None:
                     best_view = p._handle
 
+            if best_view is None and state.is_layer:
+                # E.g. a launcher has been closed, go back to where we were
+                for ws in self.workspaces:
+                    if ws._handle == ws_handle and ws.focus_before_layer in ws_state._view_states:
+                        best_view = ws.focus_before_layer
+
             if best_view is None:
                 best_view_score = 1000.0
                 for k, s in ws_state._view_states.items():
@@ -1107,9 +1132,12 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
 
     def focus_hint(self, view: View) -> None:
         try:
-            _, __, ws_handle = self.state.find_view(view)
+            view_state, __, ws_handle = self.state.find_view(view)
             ws = [w for w in self.workspaces if w._handle == ws_handle][0]
             ws.focus_view_hint = view._handle
+            if not view_state.is_layer:
+                ws.focus_before_layer = view._handle
+                self._last_window = view._handle
 
             ws_a, ws_a_old = self._active_workspace
             self._active_workspace = ws_a, ws
@@ -1152,11 +1180,55 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
             if arg is not None
             else None,
             "clean": clean,
+            "overview": self.toggle_overview,
+            "fullscreen": self.toggle_fullscreen,
+            "terminate": self.terminate,
+            "focus-view": lambda: self._command_on_view(arg, self.focus_view),
+            "close-view": lambda: self._command_on_view(arg, lambda view: view.close()),
             "unlock": self._trusted_unlock
             if conf_enable_unlock_command()
             else lambda: "Disabled",
         }
         return cmds.get(cmd, lambda: f"Unknown command {cmd}")()
+
+    def _command_on_view(self, handle: Any, action: Callable[[View], Any]) -> Optional[str]:
+        view = self._views.get(int(handle)) if handle is not None else None
+        if view is None:
+            return "Unknown view"
+        action(view)
+        return None
+
+    def describe(self) -> dict[str, Any]:
+        """
+        Everything a bar or similar might want to show, see Ipc
+        """
+        state = self.state
+        focused: Optional[int] = None
+        windows = []
+        for handle, view in list(self._views.items()):
+            if view.is_panel() or not (view.is_tiled(state) or view.is_float(state)):
+                continue
+            s, _, ws_handle = state.find_view(view)
+            if view.is_focused():
+                focused = handle
+            windows += [{
+                "id": handle, "title": view.title, "app_id": view.app_id, "workspace": ws_handle,
+                "tiled": s.is_tiled, "i": s.i, "j": s.j, "w": s.w, "h": s.h
+            }]
+
+        workspaces = []
+        for ws in list(self.workspaces):
+            ws_state = state.get_workspace_state(ws)
+            workspaces += [{
+                "id": ws._handle, "outputs": [o.name for o in ws.outputs],
+                "i": ws_state.i, "j": ws_state.j, "size": ws_state.size,
+                "overview": ws_state.is_in_overview(), "fullscreen": ws_state.is_fullscreen()
+            }]
+
+        return {
+            "locked": self.is_locked(), "active_workspace": self.get_active_workspace()._handle,
+            "focused": focused, "windows": windows, "workspaces": workspaces
+        }
 
     def launch_app(self, cmd: str) -> None:
         """
@@ -1233,7 +1305,8 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
 
     def ensure_locked(self, anim: bool = True, dim: bool = False) -> None:
         def focus_lock() -> None:
-            lock_screen = [v for v in self.panels() if v.panel == "lock"]
+            # The panel may also provide layer surfaces to cover other outputs
+            lock_screen = [v for v in self.panels() if v.panel == "lock" and v.role != "layer"]
             if len(lock_screen) > 0:
                 lock_screen[0].focus()
             else:
@@ -1266,6 +1339,10 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
     """
 
     def enter_launcher_overlay(self) -> None:
+        if (action := conf_launcher_action()) is not None:
+            action(self)
+            return
+
         self.enter_overlay(LauncherOverlay(self))
 
     def toggle_overview(self, only_active_workspace: bool = False) -> None:

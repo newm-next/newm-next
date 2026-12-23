@@ -44,6 +44,12 @@ conf_panel_launcher_h = configured_value('panels.launcher.h', 0.8)
 conf_panel_launcher_w = configured_value('panels.launcher.w', 0.8)
 conf_panel_launcher_corner_radius = configured_value('panels.launcher.corner_radius', 0)
 
+"""
+A single process can provide more than the bar (e.g. a desktop shell) - if set, only layer surfaces
+of this namespace are considered to be the bar, all others behave like any layer surface
+"""
+conf_bar_namespace = configured_value('panels.bar.namespace', cast(Optional[str], None))
+
 conf_anim_t = configured_value('anim_time', .3)
 
 conf_debug_scaling = configured_value('view.debug_scaling', False)
@@ -150,7 +156,8 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
     Panel
     """
     def _init_panel(self, up_state: PyWMViewUpstreamState, ws: Workspace) -> CustomDownstreamState:
-        return CustomDownstreamState()
+        # Focus is refused while locked unless this is known beforehand
+        return CustomDownstreamState(lock_enabled=self.panel == "lock")
 
     def _reducer_panel(self, up_state: PyWMViewUpstreamState, state: LayoutState, self_state: ViewState, ws: Workspace, ws_state: WorkspaceState) -> CustomDownstreamState:
         result = CustomDownstreamState(opacity=self._opacity)
@@ -197,6 +204,11 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
         # Place dummy ViewState
         ws_state1 = ws_state.with_view_state(self, is_tiled=False, is_layer=True)
         state1 = state.setting_workspace_state(ws, ws_state1)
+
+        # Restarted while locked - without focus there is no way to unlock
+        if self.panel == "lock" and self.wm.is_locked():
+            self.focus()
+
         return state1, None
 
     """
@@ -278,6 +290,11 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
         elif layer == 3:
             result.z_index = 2000
 
+        # Allows the lock panel to cover all outputs
+        if self.panel == "lock":
+            result.z_index = 9000
+            result.lock_enabled = True
+
         # Keep focused view on top
         if self.is_focused():
             result.z_index += 1
@@ -332,7 +349,9 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             return state2, None
         else:
             ws_state1 = ws_state.copy().with_view_state(self, is_tiled=False, is_layer=True)
-            return state.setting_workspace_state(ws, ws_state1), None
+            state1 = state.setting_workspace_state(ws, ws_state1)
+            # The final state makes room for the bar
+            return state1, state1.copy()
 
     """
     Floating
@@ -797,6 +816,8 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
 
         if self.pid is not None:
             self.panel = self.wm.panel_launcher.get_panel_for_pid(self.pid)
+            if self.panel == "bar" and self.role == "layer" and conf_bar_namespace() is not None and self.app_id != conf_bar_namespace():
+                self.panel = None
 
         if self.panel is not None and self.role != "layer":  # Special case for layer panels
             self._initial_kind = 0
@@ -1148,6 +1169,11 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             if self.up_state is not None and self.up_state.is_floating:
                 self.wm.enter_overlay(
                     MoveResizeFloatingOverlay(self.wm, self))
+        elif event == "request_activate":
+            # E.g. a link has been opened in a running browser
+            if self._mapped and not self.is_panel() and not self.wm.is_locked():
+                logger.debug("Client requests to be focused - following")
+                self.wm.focus_view(self)
         elif event == "request_fullscreen":
             logger.debug("Client requested fullscreen - following")
             if self.is_focused() and conf_accept_fullscreen_from_views():
@@ -1169,6 +1195,10 @@ class View(PyWMView[Layout], Animate[PyWMViewDownstreamState], Animatable):
             except:
                 # OK, on_resized is called before map
                 pass
+
+        if self._mapped and self.role == "layer" and self.panel in ["bar", "top_bar", "bottom_bar"]:
+            # Adjust the room made for the bar
+            self.wm.animate_to(lambda state: (None, state.copy()), conf_anim_t(), None, True)
 
         self.wm.focus_borders.damage()
         if self._ssd is not None:

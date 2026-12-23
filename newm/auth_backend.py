@@ -132,12 +132,19 @@ class AuthBackend:
             return False
         return user[0][3]
 
+    def _publish(self, req: AuthRequest) -> None:
+        """
+        Whoever replies first (via dbus or ipc) is the one
+        """
+        self.layout.dbus_endpoint.publish_auth_request(req)
+        self.layout.ipc.publish_auth_request(req)
+
     def init_session(self) -> None:
         self._state = "wait_user"
 
         possible_users = [u for u in self._users if not u[3]]
         logger.debug("Requesting user")
-        self.layout.dbus_endpoint.publish_auth_request(AuthRequest({
+        self._publish(AuthRequest({
             'kind': 'auth_request_user',
             'users': [u[0] for u in possible_users]
             }, self._on_user))
@@ -171,8 +178,7 @@ class AuthBackend:
             }
 
         logger.debug("Requesting credentials")
-        self.layout.dbus_endpoint.publish_auth_request(
-                AuthRequest(self._waiting_cred, self._on_cred))
+        self._publish(AuthRequest(self._waiting_cred, self._on_cred))
         self._state = "wait_cred"
 
     def _auth_result(self, successful: bool) -> None:

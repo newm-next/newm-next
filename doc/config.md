@@ -212,10 +212,12 @@ By default **newm_panel_basic** is included, where the first two of these are im
 | `panels.top_bar.cmd`                    |`None`                                    | Command to start top bar (if not started by `bar` command or native bar in use)                 |
 | `panels.bottom_bar.cmd`                 |`None`                                    | Command to start bottom bar (if not started by `bar` command or native bar in use)              |
 | `panels.launcher.cwd`                   |`None`                                    | Working directory for corresponding command                                                     |
+| `panels.launcher.action`                |`None`                                    | Function (getting the layout) called instead of showing the launcher panel                      |
 | `panels.lock.cwd`                       |`None`                                    | Working directory for corresponding command                                                     |
 | `panels.top_bar.cwd`                    |`None`                                    | Working directory for corresponding command                                                     |
 | `panels.bottom_bar.cwd`                 |`None`                                    | Working directory for corresponding command                                                     |
 | `panels.bar.cwd`                        |`None`                                    | Working directory for corresponding command                                                     |
+| `panels.bar.namespace`                  |`None`                                    | If set, only layer surfaces with this namespace are the bar, others of the same process are not |
 | `panels.launcher.corner_radius`         |`0`                                       | Launcher panel: corner radius (pixel)                                                           |
 | `panels.launcher.gesture_factor`        |`200`                                     | Higher number means less movement with 5 fingers is necessary to open launcher panel            |
 | `panels.launcher.h`                     |`0.8`                                     | Launcher panel: height (`1.0` is full height)                                                   |
