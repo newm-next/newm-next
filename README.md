@@ -8,7 +8,7 @@ You move around on it, zoom out to see more, and zoom in to focus. It is made fo
 - **One wall for everything**: Windows are placed on a grid next to each other, without overlapping. Zoom out and they are resized to stay usable.
 - **[Blocks](./doc/blocks.md)**: Put windows into a group and move it around as a whole, with the same keys.
 - **Smooth**: Touchpad gestures follow your fingers, and a camera flies over the wall when you go far.
-- **[Your look](./doc/look_and_feel.md)**: Shadows, gradient borders, rounded corners, blur, and animations from plain to jelly.
+- **[Your look](./doc/look_and_feel.md)**: Shadows, gradient borders which turn or [light up next to the cursor](./doc/look_and_feel.md#living-borders), rounded corners, blur, and animations from plain to jelly.
 - **Optional [desktop shell](./shell/README.md)**: Bar, launcher, notifications, quick settings and lock screen.
 - **Configured in Python**: Values, or functions if you want something clever. Changes apply without a restart.
 
@@ -125,7 +125,8 @@ anim_curve = 'jelly'
 
 # Around the focused window
 focus = {
-    'gradient': {'primary': "#5cc8c0ff", 'secondary': "#a070ffff", 'angle': 45},
+    'gradient': {'primary': "#5cc8c0ff", 'secondary': "#a070ffff", 'angle': 45, 'loop': False},  # loop: True to have it turning all the time
+    'reactive': False,  # True to have the border light up where the cursor gets close
 }
 ```
 

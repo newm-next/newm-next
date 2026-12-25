@@ -343,6 +343,7 @@ class LayoutThread(Thread):
                         self.layout.exit_constant_damage()
 
                 conf_synchronous_update()()
+                self.layout.focus_borders.loop(self.layout.idle_for)
             except Exception:
                 logger.exception("Unexpected during LayoutThread")
 
@@ -394,6 +395,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self._animations: list[Animation] = []
 
         self._idle_inhibit_user = False
+        self.idle_for: float = 0.
 
         # Workspace cursor is on, Focused workspace override by focused view
         self._active_workspace: tuple[Workspace, Optional[Workspace]] = (
@@ -542,6 +544,8 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         self.blocks.update()
 
         self.damage()
+        # Nothing else asks for a frame if the configuration has changed
+        self.damage_once()
 
     def _setup(self, reconfigure: bool = True) -> None:
         self._setup_widgets()
@@ -872,6 +876,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
 
     def on_motion(self, time_msec: int, delta_x: float, delta_y: float) -> bool:
         self._update_active_workspace()
+        self.focus_borders.on_motion()
         if self.is_locked():
             return False
 
@@ -1010,6 +1015,7 @@ class Layout(PyWM[View], Animate[PyWMDownstreamState], Animatable):
         return False
 
     def on_idle(self, elapsed: float, idle_inhibited: bool) -> None:
+        self.idle_for = elapsed
         idle_inhibited = idle_inhibited or self._idle_inhibit_user
 
         if idle_inhibited and elapsed > 0:

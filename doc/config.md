@@ -123,10 +123,17 @@ Also a border highlight can be displayed around focused windows:
 |`focus.gradient.angle`           |`0`            | Angle (in deg) that will be applied to the gradient      |
 |`focus.gradient.turn`            |`180`          | The gradient turns by this angle (in deg) when the focus changes, `0` to disable |
 |`focus.gradient.turn_time`       |`0.8`          | Seconds it takes to do so |
+|`focus.gradient.loop`            |`False`        | The gradient turns all the time (it pauses after two minutes without any input) |
+|`focus.gradient.loop_time`       |`6`            | Seconds for a whole turn, below 0 the other way round |
+|`focus.reactive`                 |`False`        | The border lights up where the cursor gets close to it, with or without a gradient (needs the shader `reactive_border` of pywm) |
+|`focus.reactive_distance`        |`200`          | Pixels from which on it does |
+|`focus.reactive_strength`        |`1`            | `0.5` is subtle, `2` a lot |
 |`focus.distance`                 |`4`            | Width of the border                                      |
 |`focus.width`                    |`2`            | Distance to view                                         |
 |`focus.animate_on_change`        |`False`        | Show an animation when focus changes                     |
 |`focus.anim_time`                |`0.3`          | Timescale of this animation                              |
+
+See [living borders](./look_and_feel.md#living-borders) for how `loop` and `reactive` look.
 
 Gradient will be applied only if at least one color (`focus.gradient.primary` or `focus.gradient.secondary`) is applied. If not, the value of `focus.color` will be used.
 

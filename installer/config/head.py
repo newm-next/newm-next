@@ -36,7 +36,8 @@ view = {
 # Around the window in use
 focus = {
     'color': "#5cc8c0cc",
-    # 'gradient': {'primary': "#5cc8c0ff", 'secondary': "#a070ffff", 'angle': 45},
+    # 'gradient': {'primary': "#5cc8c0ff", 'secondary': "#a070ffff", 'angle': 45, 'loop': False},  # 'loop': True turns it all the time
+    # 'reactive': False,  # True to have the border light up where the cursor gets close
 }
 blend_time = .5
 

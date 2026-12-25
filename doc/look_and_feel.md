@@ -93,6 +93,36 @@ disable). Some applications wait before they redraw, for kitty add `resize_debou
 
 As plain as possible, also saves some work for the GPU: `anim_curve = 'linear'` and `view = {'shadow': {'enabled': False}}`.
 
+### Living borders
+
+Two effects for the border of the focused window, both off by default. They work on their own or together, and can be changed without a restart
+(`newm-cmd update-config`).
+
+| `loop` | `reactive` |
+| --- | --- |
+| ![The gradient turns around the window](./images/border-loop.gif) | ![The border lights up next to the cursor](./images/border-reactive.gif) |
+| The gradient turns all the time | The border lights up where the cursor gets close to it |
+
+```python
+focus = {
+    'width': 2,
+    'gradient': {
+        'primary': '#5cc8c0ff', 'secondary': '#a070ffff', 'angle': 45,
+        'loop': True,
+        'loop_time': 6,            # seconds for a whole turn, below 0 the other way round
+    },
+    'reactive': True,
+    'reactive_distance': 200,      # pixels from which on it lights up
+    'reactive_strength': 1,        # 0.5 is subtle, 2 a lot
+}
+```
+
+- `loop` belongs into `gradient` and needs one, `reactive` belongs into `focus` and works with a plain `color` as well.
+- The gradient also turns by half when another window is focused, `'turn': 0` in `gradient` disables that.
+- Only the border is drawn again, about 30 times per second for `loop`, and only while the cursor moves close to it for `reactive`. `loop` pauses after
+  two minutes without any input, and while the screen is locked. It still needs some power, so leave it off if every minute on battery counts.
+- `reactive` needs an up to date pywm: `newm-update` takes care of it.
+
 ## The wall
 
 Moving to a window which is more than one screen away, the camera pulls back, flies over what is in between and dives in again
