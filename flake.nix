@@ -52,7 +52,7 @@
       packages.newm-next =
         pkgs.python3.pkgs.buildPythonApplication rec {
           pname = "newm-next";
-          version = "0.4.2";
+          version = "0.4.3";
 
           src = ./.;
 

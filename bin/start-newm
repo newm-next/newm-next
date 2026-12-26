@@ -26,7 +26,7 @@ fi
 popd
 
 export XDG_SESSION_DESKTOP="newm-next"
-echo "newm-next version 0.4.2"
+echo "newm-next version 0.4.3"
 echo "script dir is $DIR"
 echo "log dir is $LOGDIR"
 if [ $# -eq 0 ]; then

@@ -1,7 +1,7 @@
 from setuptools import setup
 
 setup(name='newm-next',
-      version='0.4.2',
+      version='0.4.3',
       description='newm-next - touchpad and touchscreen centric wayland compositor',
       url="https://github.com/newm-next/newm-next",
       author='newm-next',
