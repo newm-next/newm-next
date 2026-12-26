@@ -8,6 +8,11 @@ done
 DIR=$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )
 
 
+# Installed by a package manager: the first start writes a configuration
+if [ $# -eq 0 ] && [ ! -e "$HOME/.config/newm/config.py" ] && [ ! -e /etc/newm/config.py ] && [ -x "$DIR/newm-setup" ]; then
+  "$DIR/newm-setup" --yes
+fi
+
 LOGDIR="$HOME/.cache/newm"
 mkdir -p $LOGDIR || LOGDIR="/tmp"
 

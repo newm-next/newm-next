@@ -3,3 +3,4 @@ Name=newm-next
 Comment=A touchpad and touchscreen focused wayland compositor
 Exec=start-newm
 Type=Application
+DesktopNames=newm

@@ -15,5 +15,5 @@ setup(name='newm-next',
           'python-pam',
           'pyfiglet',
           'dasbus',
-          'thefuzz'
+          'rapidfuzz'
       ])

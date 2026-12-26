@@ -30,6 +30,20 @@ the configuration in $CONF and the entry of the login screen.
 EOF
 }
 
+usage_setup() {
+    cat <<EOF
+Usage: newm-setup [options]
+
+Writes a configuration for newm to $CONF. The first start of newm does so as well, asking nothing.
+
+  --terminal NAME        ${TERMINALS[*]}, or any command supporting -e
+  --keyboard LAYOUT      system (default), qwerty, azerty, or an xkb layout like de or us:intl
+  --shell | --no-shell   with or without the desktop shell (bar, launcher, notifications, lock screen)
+  --config keep|new      what to do with an existing configuration (new: a backup is made)
+  -y, --yes              ask nothing, use defaults for whatever is not given
+EOF
+}
+
 if [ -t 1 ]; then B=$'\e[1m' D=$'\e[2m' C=$'\e[36m' R=$'\e[31m' Y=$'\e[33m' N=$'\e[0m'; else B='' D='' C='' R='' Y='' N=''; fi
 step() { echo "${C}::${N} ${B}$*${N}"; }
 warn() { echo "${Y}!${N} $*" >&2; }
@@ -114,16 +128,19 @@ choose() {
         if [ "$TERMINAL" = other ]; then ask_text TERMINAL "Command (it has to support -e):"; fi
     fi
     if [ -z "$KEYBOARD" ]; then
-        KEYBOARD=qwerty
-        if [ -z "$YES" ]; then ask KEYBOARD "Which keyboard?" qwerty "qwerty|" "azerty|" "other|give an xkb layout"; fi
+        KEYBOARD=qwerty; list=()
+        if [ -n "$PACKAGED" ]; then KEYBOARD=system; list=("system|$(system_keyboard)"); fi
+        if [ -z "$YES" ]; then ask KEYBOARD "Which keyboard?" "$KEYBOARD" ${list[@]+"${list[@]}"} "qwerty|" "azerty|" "other|give an xkb layout"; fi
         if [ "$KEYBOARD" = other ]; then ask_text KEYBOARD "Layout, optionally with a variant (e.g. de, us:intl):"; fi
     fi
     if [ -z "$SHELL_UI" ]; then
         SHELL_UI=yes
-        if [ -z "$YES" ]; then ask SHELL_UI "Install the desktop shell?" yes "yes|bar, launcher, notifications, quick settings, lock screen" \
+        if [ -n "$PACKAGED" ] && [ ! -d "$SHARE/shell" ]; then SHELL_UI=no
+        elif [ -z "$YES" ]; then ask SHELL_UI "Install the desktop shell?" yes "yes|bar, launcher, notifications, quick settings, lock screen" \
             "no|only what comes with newm: simple bars, launcher and lock screen in the terminal"; fi
     fi
 
+    if [ "$KEYBOARD" = system ]; then KEYBOARD=$(system_keyboard); fi
     case $KEYBOARD in
     qwerty) LAYOUT=us VARIANT='' ;;
     azerty) LAYOUT=fr VARIANT='' ;;
@@ -143,6 +160,18 @@ choose() {
     else
         CONFIG=new
     fi
+}
+
+# The keyboard layout chosen when installing the system
+system_keyboard() {
+    local layout variant file=/etc/X11/xorg.conf.d/00-keyboard.conf
+    layout=$(sed -n 's/^XKBLAYOUT="\?\([^"]*\)"\?$/\1/p' /etc/vconsole.conf 2> /dev/null || true)
+    variant=$(sed -n 's/^XKBVARIANT="\?\([^"]*\)"\?$/\1/p' /etc/vconsole.conf 2> /dev/null || true)
+    if [ -z "$layout" ]; then
+        layout=$(sed -n 's/^ *Option *"XkbLayout" *"\(.*\)".*/\1/p' "$file" 2> /dev/null || true)
+        variant=$(sed -n 's/^ *Option *"XkbVariant" *"\(.*\)".*/\1/p' "$file" 2> /dev/null || true)
+    fi
+    echo "${layout:-us}${variant:+:$variant}"
 }
 
 checksum() { [ -f "$CONF/config.py" ] && sha256sum < "$CONF/config.py" | cut -d' ' -f1; }
@@ -233,9 +262,9 @@ configure() {
     text=${text//@PANEL_RUN@/"$(terminal_run "$(panel_terminal)")"}
     text=${text//@XKB_LAYOUT@/"$LAYOUT"}
     text=${text//@XKB_VARIANT@/"$VARIANT"}
-    text=${text//@SHELL@/"$DATA/shell"}
-    text=${text//@BIN@/"$DATA/venv/bin"}
-    text=${text//@WALLPAPER@/"$DATA/wallpaper.jpg"}
+    text=${text//@SHELL@/"$SHARE/shell"}
+    text=${text//@BIN@/"$NEWM_BIN"}
+    text=${text//@WALLPAPER@/"$SHARE/wallpaper.jpg"}
     if [ "$CONFIG" = keep ]; then
         printf '%s\n' "$text" > "$CONF/config.example.py"
         echo "Your configuration has not been touched, one with the options chosen now is $CONF/config.example.py"
@@ -310,6 +339,26 @@ cmd_install() {
     echo "Later: newm-update, or $SRC/install.sh uninstall"
 }
 
+# newm comes from a package, all there is to do is to write a configuration
+cmd_setup() {
+    local missing=()
+    echo "${B}newm${N} - configuration for $USER_NAME"
+    [ -n "$YES" ] || { : < /dev/tty; } 2> /dev/null || die "No terminal to ask questions on, use --yes and the options in --help"
+    choose
+    mkdir -p "$DATA"
+    configure
+    save_options
+    if [ "$CONFIG" = new ]; then step "Written to $CONF/config.py, takes effect the next time newm starts"; fi
+
+    command -v "$TERMINAL" > /dev/null || missing+=("$TERMINAL")
+    if [ "$SHELL_UI" = no ]; then
+        command -v "$(panel_terminal)" > /dev/null || [ "$(panel_terminal)" = "$TERMINAL" ] || missing+=("$(panel_terminal)")
+    elif [ ! -d "$SHARE/shell" ]; then
+        missing+=(newm-next-shell)
+    fi
+    [ ${#missing[@]} -eq 0 ] || warn "Still to be installed: ${missing[*]}"
+}
+
 cmd_update() {
     [ -f "$OPTIONS" ] || die "newm has not been installed with this installer"
     if [ -z "$RESTARTED" ] && [ -d "$SRC/.git" ] && git -C "$SRC" rev-parse '@{upstream}' > /dev/null 2>&1; then
@@ -339,13 +388,17 @@ cmd_uninstall() {
 
 main() {
     ARGS=("$@")
+    local usage=usage
+    if [ -n "$PACKAGED" ]; then usage=usage_setup; shift; fi
     local action=install given_terminal='' given_keyboard='' given_shell='' given_pywm='' given_session=''
     YES='' CONFIG='' CONFIG_SUM='' SKIP_PACKAGES='' RESTARTED=${RESTARTED:-}
     USER_NAME=$(id -un)
     value() { [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"; }
     while [ $# -gt 0 ]; do
         case $1 in
-        install | update | uninstall) action=$1 ;;
+        install | update | uninstall)
+            [ -z "$PACKAGED" ] || die "newm has been installed by your package manager, use it to $1 newm"
+            action=$1 ;;
         --terminal) value "$@"; given_terminal=$2; shift ;;
         --keyboard) value "$@"; given_keyboard=$2; shift ;;
         --shell) given_shell=yes ;;
@@ -355,8 +408,8 @@ main() {
         --skip-packages) SKIP_PACKAGES=1 ;;
         --no-session) given_session=no ;;
         -y | --yes) YES=1 ;;
-        -h | --help) usage; exit ;;
-        *) usage >&2; die "Unknown option: $1" ;;
+        -h | --help) $usage; exit ;;
+        *) $usage >&2; die "Unknown option: $1" ;;
         esac
         shift
     done
@@ -374,6 +427,7 @@ main() {
     TERMINAL=${given_terminal:-$TERMINAL} KEYBOARD=${given_keyboard:-$KEYBOARD} SHELL_UI=${given_shell:-$SHELL_UI}
     PYWM=${given_pywm:-$PYWM} SESSION_ENTRY=${given_session:-$SESSION_ENTRY}
 
+    if [ -n "$PACKAGED" ]; then cmd_setup; return; fi
     if [ "$action" = uninstall ]; then cmd_uninstall; return; fi
     [ "$action" = install ] || [ -z "$given_terminal$given_keyboard$given_shell$CONFIG" ] || die "To change options, run install again instead of update"
     [ -n "$SKIP_PACKAGES" ] || load_distro
@@ -381,7 +435,12 @@ main() {
 }
 
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
-if [ ! -f "$SRC/installer/config/head.py" ] || [ ! -f "$SRC/setup.py" ]; then
+# Where the shell and the commands used by the configuration are
+SHARE=$DATA NEWM_BIN=$DATA/venv/bin PACKAGED=''
+if [ -f "$SRC/packaged" ]; then
+    [ "${1:-}" = setup ] || die "newm has been installed by your package manager, run newm-setup to write a configuration"
+    SHARE=$SRC NEWM_BIN=/usr/bin PACKAGED=1 OPTIONS=$DATA/setup-options
+elif [ ! -f "$SRC/installer/config/head.py" ] || [ ! -f "$SRC/setup.py" ]; then
     # curl .. | bash
     command -v git > /dev/null || die "Please install git first"
     SRC=$DATA/src

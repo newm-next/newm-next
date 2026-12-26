@@ -28,6 +28,8 @@ NetworkManager (Wi-Fi), BlueZ (Bluetooth) and UPower (battery). Whatever is miss
 
 ## Install
 
+On **Fedora** there are [packages](#fedora). On **Arch Linux** and its derivatives use the installer:
+
 ```sh
 git clone https://github.com/newm-next/newm-next.git
 cd newm-next
@@ -45,7 +47,21 @@ Then it installs the missing packages, builds newm (a minute or two), writes a c
 
 > Keep the `newm-next` directory, `newm-update` needs it.
 
+### Fedora
+
+```sh
+sudo dnf copr enable l0wigh/newm
+sudo dnf install newm-next
+```
+
+Log out and choose "newm-next". The first start writes a configuration, with the keyboard layout of your system, foot as terminal, and the desktop shell.
+Run `newm-setup` to choose something else. newm is updated together with your system. To do without the desktop shell, remove `newm-next-shell` and
+run `newm-setup` again.
+
 ### What goes where
+
+This is about the installer, packages put newm into `/usr`.
+
 
 | Path                                            |                                                                      |
 |-------------------------------------------------|----------------------------------------------------------------------|
@@ -133,9 +149,11 @@ focus = {
 [All options](./doc/config.md) are documented, and [Look and feel](./doc/look_and_feel.md) has examples to copy. The desktop shell has a file of its own,
 `~/.config/newm/shell.json`, see [its documentation](./shell/README.md).
 
-A running newm is controlled with `newm-cmd`, e.g. `newm-cmd lock` or `newm-cmd update-config`. `newm-cmd --help` lists all commands.
+A running newm is controlled with `newm-cmd`, e.g. `newm-cmd lock anim` or `newm-cmd update-config`. `newm-cmd --help` lists all commands.
 
 ## Update and uninstall
+
+With the packages for Fedora use `dnf`. With the installer:
 
 ```sh
 newm-update

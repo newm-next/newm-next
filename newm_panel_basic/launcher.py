@@ -8,7 +8,7 @@ import logging
 import pathlib
 import importlib
 from pyfiglet import Figlet  # type: ignore
-from thefuzz import process  # type: ignore
+from rapidfuzz import process, utils
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def _launcher() -> None:
         if search == "":
             return []
         logger.debug("Extracting '%s'" % search)
-        result = process.extract(search, list(entries.keys()), limit=10)
+        result = process.extract(search, list(entries.keys()), limit=10, processor=utils.default_process)
         return [(k[0], entries[k[0]]) for k in result if k[1] > 40]
 
     def render(scr: Any, search: str) -> None:
